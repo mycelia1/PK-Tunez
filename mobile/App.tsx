@@ -26,12 +26,15 @@ import {
   pullFromServer,
   randomServerTrack,
   saveServerMix,
+  sendPhoneReport,
   uploadTrack
 } from './src/engine'
 import { refreshPhoneTracks, watchPhoneLibrary } from './src/libraryFiles'
+import { MixTracks } from './src/MixTracks'
 import { pkNative } from './src/native'
 import { readPhoneName } from './src/phoneName'
 import { mergeRefreshedTracks } from '../src/shared/phoneLibrary'
+import { formatPhoneReport } from '../src/shared/phoneReport'
 
 type Tab = 'get' | 'phone' | 'server' | 'mix' | 'pair'
 
@@ -70,6 +73,8 @@ export default function App() {
   const [openMixId, setOpenMixId] = useState('')
   const [mixName, setMixName] = useState('')
   const [message, setMessage] = useState('Paste a link, or share one into PK-Tunez.')
+  const [downloadError, setDownloadError] = useState('')
+  const [mixDrag, setMixDrag] = useState(false)
   const [busy, setBusy] = useState(false)
   const stateRef = useRef(state)
   const lastShare = useRef('')
@@ -130,10 +135,13 @@ export default function App() {
         ]
         await persist({ ...current, tracks })
         const green = added.filter((track) => track.syncState === 'synced').length
+        setDownloadError('')
         setMessage(`Saved ${added.length} track(s). ${green} synced to the home server.`)
         setTab('phone')
       } catch (error) {
-        setMessage(error instanceof Error ? error.message : 'Download failed.')
+        const text = error instanceof Error ? error.message : 'Download failed.'
+        setDownloadError(text)
+        setMessage(text)
       } finally {
         setBusy(false)
       }
@@ -178,6 +186,48 @@ export default function App() {
       syncHold.current = false
       setBusy(false)
       void refreshLibrary()
+    }
+  }
+
+  const onSaveReport = async () => {
+    const body = downloadError.trim()
+    if (!body) return
+    const native = pkNative()
+    if (!native?.saveTextFile) {
+      setMessage('This phone cannot save the report.')
+      return
+    }
+    const text = formatPhoneReport(Date.now(), body)
+    try {
+      await native.saveTextFile(`pk-tunez-${Date.now()}.txt`, text)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not save the report.')
+      return
+    }
+    const current = stateRef.current
+    if (!current.token.trim() || !current.serverUrl.trim()) {
+      setMessage('Saved the report on this phone.')
+      return
+    }
+    try {
+      await sendPhoneReport(sessionOf(current), text)
+      setMessage('Saved the report on this phone and on the home server.')
+    } catch {
+      setMessage('Saved the report on this phone. The home server did not receive it.')
+    }
+  }
+
+  const reorderMix = async (mix: PhoneMix, trackIds: string[]) => {
+    try {
+      const saved = await saveServerMix(sessionOf(stateRef.current), mix.id, trackIds)
+      setMixes((current) =>
+        current
+          ? { ...current, mixes: current.mixes.map((item) => (item.id === saved.id ? saved : item)) }
+          : current
+      )
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not save the mix order.')
+      void refreshMixes()
     }
   }
 
@@ -423,10 +473,15 @@ export default function App() {
       <SafeAreaView style={styles.screen}>
         <Text style={styles.title}>PK-Tunez</Text>
         <Text style={styles.message}>{message}</Text>
+        {downloadError ? (
+          <Pressable style={[styles.button, styles.reportButton]} onPress={() => void onSaveReport()}>
+            <Text style={styles.buttonText}>Save debug report</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.tabs}>
           {(['get', 'phone', 'server', 'mix', 'pair'] as Tab[]).map((item) => (
             <Pressable key={item} onPress={() => setTab(item)} style={tab === item ? styles.tabOn : styles.tab}>
-              <Text style={styles.tabText}>{item}</Text>
+              <Text style={styles.tabText}>{item === 'server' ? 'library' : item}</Text>
             </Pressable>
           ))}
         </View>
@@ -610,23 +665,20 @@ export default function App() {
             <FlatList
               data={mixes?.mixes ?? []}
               keyExtractor={(item) => item.id}
+              scrollEnabled={!mixDrag}
               renderItem={({ item }) => (
                 <View>
                   <Pressable onPress={() => setOpenMixId(item.id)}>
                     <Text style={item.id === openMixId ? styles.trackTitle : styles.label}>{item.name}</Text>
                   </Pressable>
-                  {item.id === openMixId
-                    ? item.tracks.map((track) => (
-                        <View key={track.trackId} style={styles.track}>
-                          <Text style={styles.trackText}>
-                            {track.title} · {track.artist}
-                          </Text>
-                          <Pressable onPress={() => void removeFromMix(item, track.trackId)}>
-                            <Text style={styles.link}>Remove</Text>
-                          </Pressable>
-                        </View>
-                      ))
-                    : null}
+                  {item.id === openMixId ? (
+                    <MixTracks
+                      tracks={item.tracks}
+                      onDragChange={setMixDrag}
+                      onCommit={(trackIds) => void reorderMix(item, trackIds)}
+                      onRemove={(trackId) => void removeFromMix(item, trackId)}
+                    />
+                  ) : null}
                   {item.id === openMixId ? (
                     <Pressable
                       onPress={() => {
@@ -689,6 +741,7 @@ const styles = StyleSheet.create({
   label: { color: '#b7c0ce' },
   link: { color: '#e2b33c', fontWeight: '700' },
   button: { backgroundColor: '#e2b33c', padding: 14, alignItems: 'center' },
+  reportButton: { marginBottom: 12 },
   buttonText: { color: '#1c2430', fontWeight: '700' },
   track: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
   trackText: { flex: 1, color: '#f4e7c5' },

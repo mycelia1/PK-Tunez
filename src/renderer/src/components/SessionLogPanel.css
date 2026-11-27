@@ -31,6 +31,17 @@
   padding: 12px;
 }
 
+.session-log__phones {
+  margin-top: 12px;
+}
+
+.session-log__report {
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+  margin: 12px 0 0;
+}
+
 .session-log__meta {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 import { BrowserWindow, dialog, ipcMain, shell, type WebContents } from 'electron'
-import { copyFileSync, existsSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync } from 'fs'
 import { basename } from 'path'
 import { cancelDownload, isDownloadActive, startDownload } from './scdl'
 import { loadHistory } from './archive'
@@ -16,6 +16,8 @@ import {
 } from './server/host'
 import { importTracks } from './importTracks'
 import { loadSessions } from './sessionLog'
+import { logsDir } from './downloadLog'
+import { listPhoneReports } from './phoneReports'
 import {
   createMixState,
   deleteMixState,
@@ -74,6 +76,16 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.GET_HISTORY, () => loadHistory())
 
   ipcMain.handle(IPC.GET_SESSIONS, () => loadSessions())
+
+  ipcMain.handle(IPC.GET_PHONE_REPORTS, () => listPhoneReports(logsDir()))
+
+  ipcMain.handle(IPC.OPEN_LOGS_FOLDER, async () => {
+    const dir = logsDir()
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+    const result = await shell.openPath(dir)
+    if (result) return { ok: false, error: result }
+    return { ok: true }
+  })
 
   ipcMain.handle(IPC.GET_MIXES, () => getMixLibrary())
 

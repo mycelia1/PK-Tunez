@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { networkInterfaces } from 'os'
 import { join } from 'path'
 import QRCode from 'qrcode'
@@ -8,6 +8,9 @@ import { createMix, deleteMix, loadLibrary, upsertMix } from '../mixes'
 import { mixTracksFromIds, phoneMixFrom, phoneMixLibrary } from './mixTracks'
 import { fingerprintFile } from '../fingerprint'
 import { appendHistory, ensureArchiveFile, loadHistory, loadSettings } from '../settings'
+import { logsDir } from '../downloadLog'
+import { writePhoneReport } from '../phoneReports'
+import { IPC } from '../../shared/ipc'
 import { startSyncServer, type RunningSyncServer } from './createSyncServer'
 import { DeviceStore } from './deviceStore'
 import { advertise, stopAdvertise } from './discovery'
@@ -95,6 +98,13 @@ export async function startSyncHost(): Promise<void> {
           tracks: mixTracksFromIds(loadHistory(), trackIds)
         })
         return { ok: true, mix: phoneMixFrom(saved) }
+      },
+      savePhoneReport: (text) => {
+        const report = writePhoneReport(logsDir(), text)
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) win.webContents.send(IPC.PHONE_REPORT, report)
+        }
+        return report
       }
     })
     lastError = null

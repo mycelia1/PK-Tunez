@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { SessionSnapshot } from '../../../shared/types'
+import type { PhoneReport } from '../../../shared/phoneReport'
 import { EbButton } from './EbButton'
 import { PsychicStream } from './PsychicStream'
 import './SessionLogPanel.css'
 
 interface SessionLogPanelProps {
   sessions: SessionSnapshot[]
+  phoneReports?: PhoneReport[]
   compact?: boolean
 }
 
@@ -38,44 +40,53 @@ function sessionSummary(session: SessionSnapshot): string {
   return parts.join(' · ') || 'No tracks'
 }
 
-export function SessionLogPanel({ sessions, compact = false }: SessionLogPanelProps): JSX.Element | null {
+export function SessionLogPanel({
+  sessions,
+  phoneReports = [],
+  compact = false
+}: SessionLogPanelProps): JSX.Element | null {
   const [selectedId, setSelectedId] = useState<string>('')
   const [expanded, setExpanded] = useState(false)
+  const [reportName, setReportName] = useState('')
+  const [reportOpen, setReportOpen] = useState(false)
 
-  if (sessions.length === 0) return null
+  if (sessions.length === 0 && phoneReports.length === 0) return null
 
   const selected = sessions.find((s) => s.id === selectedId) ?? sessions[0]
+  const report = phoneReports.find((item) => item.fileName === reportName) ?? phoneReports[0]
 
   return (
     <section className={`session-log ${compact ? 'session-log--compact' : ''}`} aria-label="Session log">
-      <div className="session-log__row">
-        <label className="session-log__label" htmlFor="session-log-select">
-          Session Log
-        </label>
-        <select
-          id="session-log-select"
-          className="eb-input session-log__select"
-          value={selected?.id ?? ''}
-          onChange={(e) => {
-            setSelectedId(e.target.value)
-            setExpanded(false)
-          }}
-        >
-          {sessions.map((session) => (
-            <option key={session.id} value={session.id}>
-              {truncateUrl(session.request.url)} — {formatWhen(session.endedAt)} — {outcomeLabel(session.outcome)}
-            </option>
-          ))}
-        </select>
-        <EbButton
-          type="button"
-          className="eb-button eb-button--secondary session-log__expand"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((open) => !open)}
-        >
-          {expanded ? 'Hide snapshot' : 'View snapshot'}
-        </EbButton>
-      </div>
+      {sessions.length > 0 && selected ? (
+        <div className="session-log__row">
+          <label className="session-log__label" htmlFor="session-log-select">
+            Session Log
+          </label>
+          <select
+            id="session-log-select"
+            className="eb-input session-log__select"
+            value={selected.id}
+            onChange={(e) => {
+              setSelectedId(e.target.value)
+              setExpanded(false)
+            }}
+          >
+            {sessions.map((session) => (
+              <option key={session.id} value={session.id}>
+                {truncateUrl(session.request.url)} — {formatWhen(session.endedAt)} — {outcomeLabel(session.outcome)}
+              </option>
+            ))}
+          </select>
+          <EbButton
+            type="button"
+            className="eb-button eb-button--secondary session-log__expand"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {expanded ? 'Hide snapshot' : 'View snapshot'}
+          </EbButton>
+        </div>
+      ) : null}
 
       {selected && expanded && (
         <div className="session-log__snapshot eb-panel">
@@ -98,6 +109,44 @@ export function SessionLogPanel({ sessions, compact = false }: SessionLogPanelPr
           <PsychicStream items={selected.queue} isBusy={false} readOnly emptyMessage="No tracks in this session." />
         </div>
       )}
+
+      {phoneReports.length > 0 && report ? (
+        <div className="session-log__row session-log__phones">
+          <label className="session-log__label" htmlFor="phone-report-select">
+            Phone reports
+          </label>
+          <select
+            id="phone-report-select"
+            className="eb-input session-log__select"
+            value={report.fileName}
+            onChange={(event) => {
+              setReportName(event.target.value)
+              setReportOpen(false)
+            }}
+          >
+            {phoneReports.map((item) => (
+              <option key={item.fileName} value={item.fileName}>
+                {item.title} — {formatWhen(item.createdAt)}
+              </option>
+            ))}
+          </select>
+          <EbButton
+            type="button"
+            className="eb-button eb-button--secondary session-log__expand"
+            aria-expanded={reportOpen}
+            onClick={() => setReportOpen((open) => !open)}
+          >
+            {reportOpen ? 'Hide report' : 'View report'}
+          </EbButton>
+        </div>
+      ) : null}
+
+      {report && reportOpen ? (
+        <div className="session-log__snapshot eb-panel">
+          <p className="session-log__meta-line">{formatWhen(report.createdAt)}</p>
+          <pre className="session-log__report">{report.body}</pre>
+        </div>
+      ) : null}
     </section>
   )
 }

@@ -58,6 +58,7 @@ export interface SyncServerContext {
     trackIds: string[]
   ) => { ok: true; mix: PhoneMix } | { ok: false; status: number; error: string }
   deleteMix?: (id: string) => PhoneMixLibrary
+  savePhoneReport?: (text: string) => { fileName: string }
 }
 
 export interface RunningSyncServer {
@@ -422,6 +423,15 @@ async function route(
       return
     }
     sendFile(req, res, entry.filePath)
+    return
+  }
+
+  if (method === 'POST' && path === '/api/v1/reports') {
+    if (!ctx.savePhoneReport) throw new HttpError(501, 'This server cannot store reports.')
+    const body = (await readJson(req)) as { text?: unknown }
+    const text = typeof body.text === 'string' ? body.text.trim() : ''
+    if (!text) throw new HttpError(400, 'A report is required.')
+    sendJson(res, 200, ctx.savePhoneReport(text))
     return
   }
 

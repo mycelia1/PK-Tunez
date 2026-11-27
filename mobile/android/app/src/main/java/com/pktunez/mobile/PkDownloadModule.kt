@@ -113,6 +113,40 @@ class PkDownloadModule(private val reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
+  fun saveTextFile(name: String, text: String, promise: Promise) {
+    pool.execute {
+      try {
+        val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "")
+        val fileName = if (safe.isBlank()) "pk-tunez-report.txt" else safe
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/PK-Tunez")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+          }
+          val resolver = reactContext.contentResolver
+          val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("Could not save the report.")
+          resolver.openOutputStream(uri)?.use { out -> out.write(text.toByteArray(Charsets.UTF_8)) }
+            ?: throw IOException("Could not write the report.")
+          val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+          resolver.update(uri, done, null, null)
+          promise.resolve(uri.toString())
+          return@execute
+        }
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PK-Tunez")
+        if (!dir.exists()) dir.mkdirs()
+        val file = File(dir, fileName)
+        file.writeText(text, Charsets.UTF_8)
+        promise.resolve(file.absolutePath)
+      } catch (error: Exception) {
+        promise.reject("save_failed", error.message, error)
+      }
+    }
+  }
+
+  @ReactMethod
   fun readText(name: String, promise: Promise) {
     pool.execute {
       try {

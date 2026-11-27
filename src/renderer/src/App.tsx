@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AppSettings, DownloadMode, HistoryEntry, MixMembershipSummary, QueueItem, ScdlEvent, SessionSnapshot } from '../../shared/types'
+import type { PhoneReport } from '../../shared/phoneReport'
 import { DialogueBox } from './components/DialogueBox'
 import { EbButton } from './components/EbButton'
 import { ImpersonationTipModal } from './components/ImpersonationTipModal'
@@ -96,6 +97,7 @@ export default function App(): JSX.Element {
   const [modeConfirmOpen, setModeConfirmOpen] = useState(false)
   const [pendingMode, setPendingMode] = useState<DownloadMode | null>(null)
   const [sessions, setSessions] = useState<SessionSnapshot[]>([])
+  const [phoneReports, setPhoneReports] = useState<PhoneReport[]>([])
   const [mixSummaries, setMixSummaries] = useState<MixMembershipSummary[]>([])
   const [mixVersion, setMixVersion] = useState(0)
   const cooldownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -115,6 +117,11 @@ export default function App(): JSX.Element {
   const refreshSessions = useCallback(async () => {
     const loaded = await window.scdl.getSessions()
     setSessions(loaded)
+  }, [])
+
+  const refreshPhoneReports = useCallback(async () => {
+    const loaded = await window.scdl.getPhoneReports()
+    setPhoneReports(loaded)
   }, [])
 
   const notifyMixUpdated = useCallback(async () => {
@@ -149,12 +156,19 @@ export default function App(): JSX.Element {
       setDraftSettings(loaded)
       await refreshHistory()
       await refreshSessions()
+      await refreshPhoneReports()
       await notifyMixUpdated()
       if (!loaded.tutorialCompleted) {
         setTutorialOpen(true)
       }
     })()
-  }, [refreshHistory, refreshSessions, notifyMixUpdated])
+  }, [refreshHistory, refreshSessions, refreshPhoneReports, notifyMixUpdated])
+
+  useEffect(() => {
+    return window.scdl.onPhoneReport((report) => {
+      setPhoneReports((current) => [report, ...current.filter((item) => item.fileName !== report.fileName)])
+    })
+  }, [])
 
   useEffect(() => {
     applyDocumentTheme(activeTheme)
@@ -477,7 +491,7 @@ export default function App(): JSX.Element {
             onDownload={() => void handleDownload()}
           />
           <DialogueBox message={statusMessage} variant={statusVariant} />
-          <SessionLogPanel sessions={sessions} />
+          <SessionLogPanel sessions={sessions} phoneReports={phoneReports} />
         </div>
 
         <div className="app-shell__queue">

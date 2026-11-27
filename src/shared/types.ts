@@ -1,4 +1,5 @@
 import type { PairingTicket, ServerStatus } from './serverProtocol'
+import type { PhoneReport } from './phoneReport'
 
 export type DownloadMode = 'uploads' | 'all' | 'likes' | 'playlists' | 'single'
 
@@ -280,6 +281,8 @@ export interface ScdlApi {
   openInDefaultPlayer: (filePath: string) => Promise<{ ok: boolean; error?: string }>
   openFolder: (folderPath: string) => Promise<{ ok: boolean; error?: string }>
   getSessions: () => Promise<SessionSnapshot[]>
+  getPhoneReports: () => Promise<PhoneReport[]>
+  openLogsFolder: () => Promise<{ ok: boolean; error?: string }>
   getMixes: () => Promise<MixLibrary>
   getMix: (mixId?: string) => Promise<MixState | null>
   saveMix: (mix: MixState) => Promise<MixState>
@@ -296,6 +299,7 @@ export interface ScdlApi {
   restartTunnel: () => Promise<ServerStatus>
   revokeDevice: (id: string) => Promise<ServerStatus>
   onEvent: (callback: (event: ScdlEvent) => void) => () => void
+  onPhoneReport: (callback: (report: PhoneReport) => void) => () => void
   onLibraryProgress: (callback: (progress: LibraryScanProgress) => void) => () => void
 }
 

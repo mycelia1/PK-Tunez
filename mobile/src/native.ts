@@ -19,6 +19,7 @@ export interface PkNative {
     headers: Record<string, string>,
     filePath: string
   ): Promise<{ status: number; body: string }>
+  saveTextFile(name: string, text: string): Promise<string>
   openFile(filePath: string): Promise<boolean>
 }
 

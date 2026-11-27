@@ -190,8 +190,16 @@ export function PsiMenu({
               <span>Logs</span>
               <small className="psi-menu__help">
                 Writes full download output to a text file per session under your PK-Tunez app data folder (logs/).
+                Phone debug reports are saved in that same folder.
               </small>
             </label>
+            <EbButton
+              type="button"
+              className="eb-button eb-button--secondary"
+              onClick={() => void window.scdl.openLogsFolder()}
+            >
+              Open logs folder
+            </EbButton>
 
             <label className="psi-menu__toggle">
               <input

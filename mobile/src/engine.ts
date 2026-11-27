@@ -126,6 +126,17 @@ export async function uploadTrack(track: PhoneTrack, session: PhoneSession): Pro
   if (result.status !== 200) throw new Error(result.body || 'Upload failed.')
 }
 
+export async function sendPhoneReport(session: PhoneSession, text: string): Promise<void> {
+  const base = session.serverUrl.replace(/\/$/, '')
+  if (!base || !session.token) throw new Error('Pair this phone with the home server first.')
+  const response = await fetch(`${base}/api/v1/reports`, {
+    method: 'POST',
+    headers: authHeaders(session.token),
+    body: JSON.stringify({ text })
+  })
+  if (!response.ok) throw new Error((await response.text()) || 'The home server did not store the report.')
+}
+
 function wantsPlaylist(url: string): boolean {
   if (detectSource(url) === 'youtube') return classifyYouTubeUrl(url) !== 'video'
   return /\/sets\//i.test(url)

@@ -45,6 +45,24 @@ class PkDownload: NSObject, UIDocumentInteractionControllerDelegate {
     resolve(nil)
   }
 
+  @objc func saveTextFile(
+    _ name: String,
+    text: String,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    let safe = name.filter { $0.isLetter || $0.isNumber || "._-".contains($0) }
+    let fileName = safe.isEmpty ? "pk-tunez-report.txt" : safe
+    do {
+      let dir = try musicDirectory()
+      let url = dir.appendingPathComponent(fileName)
+      try text.write(to: url, atomically: true, encoding: .utf8)
+      resolve(url.path)
+    } catch {
+      reject("save_failed", error.localizedDescription, error)
+    }
+  }
+
   @objc func readText(
     _ name: String,
     resolver resolve: @escaping RCTPromiseResolveBlock,

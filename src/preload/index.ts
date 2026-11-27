@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { PhoneReport } from '../shared/phoneReport'
 import { IPC } from '../shared/ipc'
 import type {
   AppSettings,
@@ -41,6 +42,9 @@ const api = {
   openFolder: (folderPath: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke(IPC.OPEN_FOLDER, folderPath),
   getSessions: () => ipcRenderer.invoke(IPC.GET_SESSIONS),
+  getPhoneReports: (): Promise<PhoneReport[]> => ipcRenderer.invoke(IPC.GET_PHONE_REPORTS),
+  openLogsFolder: (): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke(IPC.OPEN_LOGS_FOLDER),
   getMixes: (): Promise<MixLibrary> => ipcRenderer.invoke(IPC.GET_MIXES),
   getMix: (mixId?: string): Promise<MixState | null> => ipcRenderer.invoke(IPC.GET_MIX, mixId),
   saveMix: (mix: MixState): Promise<MixState> => ipcRenderer.invoke(IPC.SAVE_MIX, mix),
@@ -64,6 +68,11 @@ const api = {
     const listener = (_event: Electron.IpcRendererEvent, payload: ScdlEvent) => callback(payload)
     ipcRenderer.on(IPC.EVENT, listener)
     return () => ipcRenderer.removeListener(IPC.EVENT, listener)
+  },
+  onPhoneReport: (callback: (report: PhoneReport) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: PhoneReport) => callback(payload)
+    ipcRenderer.on(IPC.PHONE_REPORT, listener)
+    return () => ipcRenderer.removeListener(IPC.PHONE_REPORT, listener)
   },
   onLibraryProgress: (callback: (progress: LibraryScanProgress) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: LibraryScanProgress) =>
