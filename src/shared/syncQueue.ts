@@ -64,6 +64,32 @@ export function markFailed(tracks: PhoneTrack[], trackId: string, error: string)
   )
 }
 
+/** Upload every track the home server does not have yet. One failure does not stop the rest. */
+export async function syncAllTracks(
+  tracks: PhoneTrack[],
+  upload: (track: PhoneTrack) => Promise<void>,
+  onUpdate?: (tracks: PhoneTrack[]) => void | Promise<void>
+): Promise<{ tracks: PhoneTrack[]; synced: number; failed: number }> {
+  const pending = tracks.filter((track) => track.syncState !== 'synced')
+  let current = tracks
+  let synced = 0
+  let failed = 0
+  for (const track of pending) {
+    current = markSyncing(current, track.trackId)
+    try {
+      await upload(track)
+      current = markSynced(current, track.trackId)
+      synced += 1
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Upload failed.'
+      current = markFailed(current, track.trackId, message)
+      failed += 1
+    }
+    await onUpdate?.(current)
+  }
+  return { tracks: current, synced, failed }
+}
+
 /**
  * Network came back. Failed and still-queued tracks upload again.
  * A track the user left as local stays local.

@@ -15,7 +15,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import type { LibraryFolder, LibraryTrack, PhoneMix, PhoneMixLibrary } from '../src/shared/serverProtocol'
 import { linkFromShare } from '../src/shared/shareLink'
-import { syncIcon, type PhoneTrack } from '../src/shared/syncQueue'
+import { syncAllTracks, syncIcon, type PhoneTrack } from '../src/shared/syncQueue'
 import {
   createServerMix,
   deleteServerMix,
@@ -25,7 +25,8 @@ import {
   pairWithServer,
   pullFromServer,
   randomServerTrack,
-  saveServerMix
+  saveServerMix,
+  uploadTrack
 } from './src/engine'
 import { refreshPhoneTracks, watchPhoneLibrary } from './src/libraryFiles'
 import { pkNative } from './src/native'
@@ -76,6 +77,7 @@ export default function App() {
 
   const refreshing = useRef(false)
   const refreshAgain = useRef(false)
+  const syncHold = useRef(false)
 
   const persist = useCallback(async (next: SavedState) => {
     stateRef.current = next
@@ -87,6 +89,10 @@ export default function App() {
 
   const refreshLibrary = useCallback(async () => {
     if (!pkNative()?.relocateTracks) return
+    if (syncHold.current) {
+      refreshAgain.current = true
+      return
+    }
     if (refreshing.current) {
       refreshAgain.current = true
       return
@@ -134,6 +140,46 @@ export default function App() {
     },
     [persist]
   )
+
+  const onSyncAll = async () => {
+    const current = stateRef.current
+    if (!current.token.trim() || !current.serverUrl.trim()) {
+      setMessage('Pair this phone with the home server first.')
+      return
+    }
+    const pending = current.tracks.filter((track) => track.syncState !== 'synced')
+    if (pending.length === 0) {
+      setMessage('Every track is already on the home server.')
+      return
+    }
+    setBusy(true)
+    syncHold.current = true
+    let index = 0
+    try {
+      const result = await syncAllTracks(
+        current.tracks,
+        async (track) => {
+          index += 1
+          setMessage(`Syncing ${index} of ${pending.length}: ${track.title}`)
+          await uploadTrack(track, sessionOf(stateRef.current))
+        },
+        async (tracks) => {
+          await persist({ ...stateRef.current, tracks })
+        }
+      )
+      setMessage(
+        result.failed > 0
+          ? `Synced ${result.synced} track(s). ${result.failed} failed.`
+          : `Synced ${result.synced} track(s) to the home server.`
+      )
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Sync failed.')
+    } finally {
+      syncHold.current = false
+      setBusy(false)
+      void refreshLibrary()
+    }
+  }
 
   const loadPage = useCallback(
     async (options: { q: string; dir: string; cursor: number; append: boolean }) => {
@@ -410,8 +456,13 @@ export default function App() {
         ) : null}
 
         {tab === 'phone' ? (
-          <FlatList
-            data={state.tracks}
+          <View style={styles.block}>
+            <Pressable style={styles.button} disabled={busy} onPress={() => void onSyncAll()}>
+              <Text style={styles.buttonText}>{busy ? 'Syncing...' : 'Sync all tracks'}</Text>
+            </Pressable>
+            <FlatList
+              style={styles.grow}
+              data={state.tracks}
             keyExtractor={(item) => item.trackId}
             ListEmptyComponent={<Text style={styles.label}>No tracks on this phone yet.</Text>}
             renderItem={({ item }) => (
@@ -439,7 +490,8 @@ export default function App() {
                 </Pressable>
               </View>
             )}
-          />
+            />
+          </View>
         ) : null}
 
         {tab === 'server' ? (

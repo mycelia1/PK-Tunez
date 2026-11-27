@@ -106,6 +106,26 @@ export async function deleteServerMix(session: PhoneSession, mixId: string): Pro
   return readJson<PhoneMixLibrary>(response)
 }
 
+export async function uploadTrack(track: PhoneTrack, session: PhoneSession): Promise<void> {
+  const native = pkNative()
+  if (!native) throw new Error('The download module is not installed.')
+  const base = session.serverUrl.replace(/\/$/, '')
+  if (!base || !session.token) throw new Error('Pair this phone with the home server first.')
+  const result = await native.uploadFile(
+    `${base}/api/v1/tracks`,
+    uploadHeaders(session.token, {
+      trackId: track.trackId,
+      title: track.title,
+      artist: track.artist,
+      url: track.url,
+      source: track.source,
+      fileName: track.fileName
+    }),
+    track.filePath
+  )
+  if (result.status !== 200) throw new Error(result.body || 'Upload failed.')
+}
+
 function wantsPlaylist(url: string): boolean {
   if (detectSource(url) === 'youtube') return classifyYouTubeUrl(url) !== 'video'
   return /\/sets\//i.test(url)

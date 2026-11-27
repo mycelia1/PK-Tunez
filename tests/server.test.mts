@@ -15,6 +15,7 @@ import {
   markSynced,
   nextQueued,
   requeueAfterReconnect,
+  syncAllTracks,
   syncIcon,
   trackAfterDownload,
   type PhoneTrack
@@ -105,6 +106,43 @@ test('sync icons and auto-sync queue', () => {
   const failed = [{ ...track, syncState: 'failed' as const, error: 'offline' }]
   assert.equal(requeueAfterReconnect(failed, true)[0].syncState, 'queued')
   assert.equal(requeueAfterReconnect(failed, false)[0].syncState, 'failed')
+})
+
+test('sync all uploads grey tracks and continues after one failure', async () => {
+  const base: PhoneTrack = {
+    trackId: 'song',
+    title: 'Song',
+    artist: 'Ness',
+    url: 'https://youtu.be/1',
+    source: 'youtube',
+    fileName: 'Song.m4a',
+    filePath: '/music/Song.m4a',
+    sizeBytes: 4,
+    syncState: 'local',
+    addedAt: 1
+  }
+  const uploaded: string[] = []
+  const updates: number[] = []
+  const result = await syncAllTracks(
+    [
+      { ...base, trackId: 'green', syncState: 'synced' },
+      { ...base, trackId: 'local' },
+      { ...base, trackId: 'bad', title: 'Bad', syncState: 'failed', error: 'offline' }
+    ],
+    async (track) => {
+      uploaded.push(track.trackId)
+      if (track.trackId === 'bad') throw new Error('offline')
+    },
+    (tracks) => {
+      updates.push(tracks.filter((track) => track.syncState === 'synced').length)
+    }
+  )
+  assert.deepEqual(uploaded, ['local', 'bad'])
+  assert.deepEqual(updates, [2, 2])
+  assert.equal(result.synced, 1)
+  assert.equal(result.failed, 1)
+  assert.equal(result.tracks.find((track) => track.trackId === 'local')?.syncState, 'synced')
+  assert.equal(result.tracks.find((track) => track.trackId === 'bad')?.error, 'offline')
 })
 
 test('the sync server pairs, stores an upload, skips a duplicate, and serves a byte range', async () => {
