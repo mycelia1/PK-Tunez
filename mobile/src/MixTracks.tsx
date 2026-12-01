@@ -35,6 +35,32 @@ export function MixTracks({ tracks, onCommit, onRemove, onDragChange }: MixTrack
     timer.current = null
   }
 
+  const begin = (index: number, pageY: number) => {
+    fromRef.current = index
+    startY.current = pageY
+    clearTimer()
+    timer.current = setTimeout(() => {
+      lifted.current = true
+      baseRef.current = orderRef.current.slice()
+      setDragIndex(index)
+      onDragChange(true)
+    }, 350)
+  }
+
+  const move = (pageY: number) => {
+    const dy = pageY - startY.current
+    if (!lifted.current) {
+      if (Math.abs(dy) > 10) clearTimer()
+      return
+    }
+    const last = baseRef.current.length - 1
+    const to = Math.min(last, Math.max(0, fromRef.current + Math.round(dy / ROW)))
+    const next = moveItem(baseRef.current, fromRef.current, to)
+    orderRef.current = next
+    setOrder(next)
+    setDragIndex(to)
+  }
+
   const finish = (commit: boolean) => {
     clearTimer()
     const wasLifted = lifted.current
@@ -50,39 +76,16 @@ export function MixTracks({ tracks, onCommit, onRemove, onDragChange }: MixTrack
   }
 
   return (
-    <View
-      onTouchStart={(event) => {
-        if (orderRef.current.length === 0) return
-        const last = orderRef.current.length - 1
-        const index = Math.min(last, Math.max(0, Math.floor(event.nativeEvent.locationY / ROW)))
-        fromRef.current = index
-        startY.current = event.nativeEvent.pageY
-        clearTimer()
-        timer.current = setTimeout(() => {
-          lifted.current = true
-          baseRef.current = orderRef.current
-          setDragIndex(fromRef.current)
-          onDragChange(true)
-        }, 350)
-      }}
-      onTouchMove={(event) => {
-        const dy = event.nativeEvent.pageY - startY.current
-        if (!lifted.current) {
-          if (Math.abs(dy) > 10) clearTimer()
-          return
-        }
-        const last = baseRef.current.length - 1
-        const to = Math.min(last, Math.max(0, fromRef.current + Math.round(dy / ROW)))
-        const next = moveItem(baseRef.current, fromRef.current, to)
-        orderRef.current = next
-        setOrder(next)
-        setDragIndex(to)
-      }}
-      onTouchEnd={() => finish(true)}
-      onTouchCancel={() => finish(false)}
-    >
+    <View>
       {order.map((track, index) => (
-        <View key={track.trackId} style={[styles.track, dragIndex === index ? styles.lifted : null]}>
+        <View
+          key={track.trackId}
+          style={[styles.track, dragIndex === index ? styles.lifted : null]}
+          onTouchStart={(event) => begin(index, event.nativeEvent.pageY)}
+          onTouchMove={(event) => move(event.nativeEvent.pageY)}
+          onTouchEnd={() => finish(true)}
+          onTouchCancel={() => finish(false)}
+        >
           <Text style={styles.trackText}>
             {track.title} · {track.artist}
           </Text>
