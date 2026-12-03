@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { nextTunnelStep, TUNNEL_MISSING_CODE } from '../src/main/server/tunnelRetry.ts'
+import { lastingTunnelUrl, nextTunnelStep, TUNNEL_MISSING_CODE } from '../src/main/server/tunnelRetry.ts'
 
 test('a missing cloudflared program does not retry', () => {
   assert.equal(nextTunnelStep({ code: TUNNEL_MISSING_CODE, attempts: 0, missing: false }), 'missing')
@@ -11,4 +11,11 @@ test('a stopped tunnel retries until the limit, then stops', () => {
   assert.equal(nextTunnelStep({ code: 1, attempts: 0, missing: false }), 'retry')
   assert.equal(nextTunnelStep({ code: 1, attempts: 4, missing: false }), 'retry')
   assert.equal(nextTunnelStep({ code: 1, attempts: 5, missing: false }), 'stop')
+})
+
+test('a named tunnel keeps one public address', () => {
+  assert.equal(lastingTunnelUrl('token', 'home.example.com'), 'https://home.example.com')
+  assert.equal(lastingTunnelUrl('token', 'https://home.example.com/path'), 'https://home.example.com')
+  assert.equal(lastingTunnelUrl('', 'home.example.com'), null)
+  assert.equal(lastingTunnelUrl('token', '  '), null)
 })

@@ -40,10 +40,14 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
   }
 
   const newTunnel = async (): Promise<void> => {
-    setMessage('Opening a new tunnel link...')
+    setMessage('Reconnecting the tunnel...')
     const next = await window.scdl.restartTunnel()
     setStatus(next)
-    setMessage(next.tunnelUrl ? 'A new public link is ready. Pair the phone again.' : 'Opening the tunnel...')
+    setMessage(
+      next.tunnelUrl
+        ? 'The tunnel is connected. The phone keeps this same address.'
+        : 'Opening the tunnel...'
+    )
   }
 
   const revoke = async (id: string): Promise<void> => {
@@ -93,7 +97,7 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
             onChange({ tunnelEnabled: enabled })
             if (enabled && !settings.tunnelEnabled) {
               window.alert(
-                'Save PSI Settings. Then quit PK-Tunez from the tray icon and open it again. The public link appears after that restart.'
+                'Save PSI Settings. Then quit PK-Tunez from the tray icon and open it again. Use the host name you entered. That address stays the same.'
               )
             }
           }}
@@ -106,7 +110,7 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
           className="eb-input"
           type="password"
           value={settings.tunnelToken}
-          placeholder="empty = temporary address"
+          placeholder="Cloudflare tunnel token"
           autoComplete="off"
           onChange={(event) => onChange({ tunnelToken: event.target.value })}
         />
@@ -121,8 +125,8 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
           onChange={(event) => onChange({ tunnelHostname: event.target.value })}
         />
         <small className="psi-menu__help">
-          Leave the token empty for a temporary address. A token needs the host name you set in
-          Cloudflare.
+          Enter the token and the host name from Cloudflare. Put that address in the phone once.
+          PK-Tunez uses the same address after a restart.
         </small>
       </label>
       {settings.tunnelEnabled && status?.tunnelUrl ? (
@@ -135,11 +139,11 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
 
       {settings.tunnelEnabled ? (
         <EbButton type="button" className="eb-button eb-button--secondary" onClick={() => void newTunnel()}>
-          New tunnel link
+          Reconnect tunnel
         </EbButton>
       ) : null}
       <small className="psi-menu__help">
-        New tunnel link starts a fresh public address. Create pairing code does not.
+        Reconnect tunnel restarts cloudflared. The address does not change. Create pairing code does not.
       </small>
 
       <EbButton type="button" className="eb-button eb-button--secondary" onClick={() => void createCode()}>

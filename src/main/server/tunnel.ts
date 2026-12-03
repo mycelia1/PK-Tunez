@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'child_process'
 import { getCloudflaredPath, getSpawnEnv } from '../binPaths'
-import { nextTunnelStep } from './tunnelRetry'
+import { lastingTunnelUrl, nextTunnelStep, TUNNEL_SETUP_MESSAGE } from './tunnelRetry'
 
 const RETRY_DELAY_MS = 3000
 const MISSING_MESSAGE =
@@ -34,9 +34,8 @@ export function stopTunnel(): void {
 }
 
 /**
- * Open a Cloudflare tunnel to the local sync server.
- * A token uses a named tunnel and `hostname`. Without a token, cloudflared
- * prints a temporary trycloudflare.com address.
+ * Open the named Cloudflare tunnel. The public address is the saved host name.
+ * PK-Tunez does not create a temporary trycloudflare.com address.
  */
 export function startTunnel(
   port: number,
@@ -46,21 +45,18 @@ export function startTunnel(
 ): void {
   stopTunnel()
   if (!options?.keepAttempts) attempts = 0
+  const url = lastingTunnelUrl(token, hostname)
+  if (!url) {
+    state = { url: null, error: TUNNEL_SETUP_MESSAGE }
+    return
+  }
   const command = getCloudflaredPath()
   if (!command) {
     state = { url: null, error: MISSING_MESSAGE }
     return
   }
 
-  const named = token.trim()
-  if (named && !hostname.trim()) {
-    state = { url: null, error: 'Set the tunnel host name for this Cloudflare token.' }
-    return
-  }
-
-  const args = named
-    ? ['tunnel', '--no-autoupdate', 'run', '--token', named]
-    : ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`]
+  const args = ['tunnel', '--no-autoupdate', 'run', '--token', token.trim()]
 
   const mine = generation
   try {
@@ -78,22 +74,9 @@ export function startTunnel(
     return
   }
 
-  if (named) {
-    state = { url: `https://${hostname.trim()}`, error: null }
-  }
+  state = { url, error: null }
 
   let missing = false
-  const onText = (chunk: Buffer): void => {
-    if (mine !== generation) return
-    const text = chunk.toString('utf8')
-    const match = text.match(/https:\/\/[-a-z0-9]+\.trycloudflare\.com/i)
-    if (match) {
-      attempts = 0
-      state = { url: match[0], error: null }
-    }
-  }
-  child.stdout?.on('data', onText)
-  child.stderr?.on('data', onText)
   child.once('error', (error) => {
     if (mine !== generation) return
     missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -109,7 +92,7 @@ export function startTunnel(
     }
     if (step === 'retry') {
       attempts += 1
-      state = { url: null, error: null }
+      state = { url, error: 'Reconnecting the tunnel...' }
       const ticket = generation
       setTimeout(() => {
         if (generation !== ticket) return
@@ -118,8 +101,8 @@ export function startTunnel(
       return
     }
     state = {
-      url: null,
-      error: `cloudflared stopped (code ${code ?? 'unknown'}). Press New tunnel link to try again.`
+      url,
+      error: `cloudflared stopped (code ${code ?? 'unknown'}). Press Reconnect tunnel to try again.`
     }
   })
 }
