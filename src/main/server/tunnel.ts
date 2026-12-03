@@ -75,6 +75,8 @@ export function startTunnel(
   }
 
   state = { url, error: null }
+  child.stdout?.resume()
+  child.stderr?.resume()
 
   let missing = false
   child.once('error', (error) => {

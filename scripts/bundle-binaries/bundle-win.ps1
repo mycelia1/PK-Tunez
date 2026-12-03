@@ -37,6 +37,15 @@ $denoVersion = 'v2.9.1'
 # Older builds 403 on every YouTube download.
 $ytDlpMinVersion = '2026.08.17'
 
+# Windows PowerShell's Expand-Archive passes 3 arguments to ExtractToDirectory.
+# The GitHub runner's .NET only has the 2-argument method, so that call throws.
+function Expand-ZipFile([string]$ZipPath, [string]$Destination) {
+  if (Test-Path $Destination) { Remove-Item $Destination -Recurse -Force }
+  New-Item -ItemType Directory -Path $Destination | Out-Null
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $Destination)
+}
+
 Write-Host "PK-Tunez Windows binary bundler"
 Write-Host "  project root: $projectRoot"
 Write-Host "  work dir:     $workDir"
@@ -91,8 +100,7 @@ $ffmpegZip = Join-Path $workDir 'ffmpeg.zip'
 $ffmpegUrl = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
 Invoke-WebRequest -Uri $ffmpegUrl -OutFile $ffmpegZip
 $ffmpegExtract = Join-Path $workDir 'ffmpeg'
-if (Test-Path $ffmpegExtract) { Remove-Item $ffmpegExtract -Recurse -Force }
-Expand-Archive -Path $ffmpegZip -DestinationPath $ffmpegExtract
+Expand-ZipFile $ffmpegZip $ffmpegExtract
 $ffmpegExe = Get-ChildItem -Path $ffmpegExtract -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1
 Copy-Item $ffmpegExe.FullName (Join-Path $outDir 'ffmpeg.exe') -Force
 
@@ -102,8 +110,7 @@ $denoZip = Join-Path $workDir 'deno.zip'
 $denoUrl = "https://github.com/denoland/deno/releases/download/$denoVersion/deno-x86_64-pc-windows-msvc.zip"
 Invoke-WebRequest -Uri $denoUrl -OutFile $denoZip
 $denoExtract = Join-Path $workDir 'deno'
-if (Test-Path $denoExtract) { Remove-Item $denoExtract -Recurse -Force }
-Expand-Archive -Path $denoZip -DestinationPath $denoExtract
+Expand-ZipFile $denoZip $denoExtract
 $denoExe = Get-ChildItem -Path $denoExtract -Recurse -Filter 'deno.exe' | Select-Object -First 1
 Copy-Item $denoExe.FullName (Join-Path $outDir 'deno.exe') -Force
 
