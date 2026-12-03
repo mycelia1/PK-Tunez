@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../shared/types'
 import type { PairingTicket, ServerStatus } from '../../../shared/serverProtocol'
 import { EbButton } from './EbButton'
@@ -12,6 +12,17 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
   const [status, setStatus] = useState<ServerStatus | null>(null)
   const [pairing, setPairing] = useState<PairingTicket | null>(null)
   const [message, setMessage] = useState('')
+  const toldBroken = useRef(false)
+
+  useEffect(() => {
+    if (!status?.tunnelBroken) {
+      toldBroken.current = false
+      return
+    }
+    if (toldBroken.current) return
+    toldBroken.current = true
+    window.alert('The public link stopped. Generate a new link, then pair the phone again.')
+  }, [status?.tunnelBroken])
 
   useEffect(() => {
     let stop = false
@@ -39,15 +50,11 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
     setMessage('This code works for 10 minutes. The phone uses it once.')
   }
 
-  const newTunnel = async (): Promise<void> => {
-    setMessage('Reconnecting the tunnel...')
+  const generateLink = async (): Promise<void> => {
+    setMessage('Opening a new public link...')
     const next = await window.scdl.restartTunnel()
     setStatus(next)
-    setMessage(
-      next.tunnelUrl
-        ? 'The tunnel is connected. The phone keeps this same address.'
-        : 'Opening the tunnel...'
-    )
+    setMessage(next.tunnelUrl ? 'Pair the phone with this new address.' : 'Opening the tunnel...')
   }
 
   const revoke = async (id: string): Promise<void> => {
@@ -97,7 +104,7 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
             onChange({ tunnelEnabled: enabled })
             if (enabled && !settings.tunnelEnabled) {
               window.alert(
-                'Save PSI Settings. Then quit PK-Tunez from the tray icon and open it again. Use the host name you entered. That address stays the same.'
+                'Save PSI Settings. Then quit PK-Tunez from the tray icon and open it again. The public link appears after that restart.'
               )
             }
           }}
@@ -110,7 +117,7 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
           className="eb-input"
           type="password"
           value={settings.tunnelToken}
-          placeholder="Cloudflare tunnel token"
+          placeholder="empty = temporary address"
           autoComplete="off"
           onChange={(event) => onChange({ tunnelToken: event.target.value })}
         />
@@ -125,8 +132,9 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
           onChange={(event) => onChange({ tunnelHostname: event.target.value })}
         />
         <small className="psi-menu__help">
-          Enter the token and the host name from Cloudflare. Put that address in the phone once.
-          PK-Tunez uses the same address after a restart.
+          Leave the token empty. PK-Tunez creates a temporary public address. When that address
+          stops, generate a new one and pair the phone again. A token uses the host name you set
+          in Cloudflare, and that address stays the same.
         </small>
       </label>
       {settings.tunnelEnabled && status?.tunnelUrl ? (
@@ -137,14 +145,11 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
       ) : null}
       {status?.tunnelError ? <p className="psi-menu__tunnel">{status.tunnelError}</p> : null}
 
-      {settings.tunnelEnabled ? (
-        <EbButton type="button" className="eb-button eb-button--secondary" onClick={() => void newTunnel()}>
-          Reconnect tunnel
+      {status?.tunnelBroken ? (
+        <EbButton type="button" className="eb-button eb-button--secondary" onClick={() => void generateLink()}>
+          Generate new link
         </EbButton>
       ) : null}
-      <small className="psi-menu__help">
-        Reconnect tunnel restarts cloudflared. The address does not change. Create pairing code does not.
-      </small>
 
       <EbButton type="button" className="eb-button eb-button--secondary" onClick={() => void createCode()}>
         Create pairing code

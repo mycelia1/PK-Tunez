@@ -117,6 +117,8 @@ export interface ServerStatus {
   lanUrls: string[]
   tunnelUrl: string | null
   tunnelError: string | null
+  /** True when a temporary public link died and the phone must pair again. */
+  tunnelBroken: boolean
   error: string | null
   devices: Array<{ id: string; name: string; createdAt: number }>
 }

@@ -138,6 +138,7 @@ export function getServerStatus(): ServerStatus {
     lanUrls: running ? lanUrls(port) : [],
     tunnelUrl: settings.tunnelEnabled ? tunnel.url : null,
     tunnelError: settings.tunnelEnabled ? tunnel.error : null,
+    tunnelBroken: settings.tunnelEnabled && tunnel.broken,
     error: lastError,
     devices: deviceStore().list()
   }

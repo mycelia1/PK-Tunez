@@ -60,7 +60,7 @@ export interface AppSettings {
   serverPort: number
   /** Open a cloudflared tunnel so a phone can connect away from home. */
   tunnelEnabled: boolean
-  /** Cloudflare tunnel token. The public host name stays the same across restarts. */
+  /** Cloudflare named-tunnel token. Empty creates a temporary trycloudflare.com address. */
   tunnelToken: string
   /** Public host name for a named tunnel, for example home.example.com. */
   tunnelHostname: string

@@ -3,10 +3,10 @@ export const TUNNEL_MISSING_CODE = -4058
 
 export const TUNNEL_RETRY_LIMIT = 5
 
-export const TUNNEL_SETUP_MESSAGE =
-  'Set a Cloudflare tunnel token and host name. That address stays the same when PK-Tunez restarts.'
+export const TUNNEL_BROKEN_MESSAGE =
+  'The public link stopped. Generate a new link, then pair the phone again.'
 
-/** The public address for a named tunnel. A missing token or host name has no address. */
+/** The public address for a named tunnel. An empty token uses a temporary link instead. */
 export function lastingTunnelUrl(token: string, hostname: string): string | null {
   const host = hostname
     .trim()
@@ -24,4 +24,17 @@ export function nextTunnelStep(input: {
   if (input.missing || input.code === TUNNEL_MISSING_CODE) return 'missing'
   if (input.attempts >= TUNNEL_RETRY_LIMIT) return 'stop'
   return 'retry'
+}
+
+/** A temporary link that already reached the phone must not be replaced in silence. */
+export function tunnelAfterClose(input: {
+  hadPublicUrl: boolean
+  quick: boolean
+  code: number | null
+  attempts: number
+  missing: boolean
+}): 'missing' | 'prompt' | 'retry' | 'stop' {
+  if (input.missing || input.code === TUNNEL_MISSING_CODE) return 'missing'
+  if (input.quick && input.hadPublicUrl) return 'prompt'
+  return nextTunnelStep(input)
 }
