@@ -1,8 +1,11 @@
 name: Mobile build
 
-# Manual APK and iOS simulator check. This workflow does not publish a GitHub Release.
+# APK and iOS simulator check for the phone branch. This workflow does not publish a GitHub Release.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - mobile/forsyth-shell
 
 permissions:
   contents: read
