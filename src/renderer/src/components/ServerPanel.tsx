@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../shared/types'
 import type { PairingTicket, ServerStatus } from '../../../shared/serverProtocol'
+import { copyText, type TextClipboard } from '../utils/copyText'
 import { EbButton } from './EbButton'
 
 interface ServerPanelProps {
@@ -12,7 +13,9 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
   const [status, setStatus] = useState<ServerStatus | null>(null)
   const [pairing, setPairing] = useState<PairingTicket | null>(null)
   const [message, setMessage] = useState('')
+  const [copyNotice, setCopyNotice] = useState('')
   const toldBroken = useRef(false)
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     if (!status?.tunnelBroken) {
@@ -23,6 +26,12 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
     toldBroken.current = true
     window.alert('The public link stopped. Generate a new link, then pair the phone again.')
   }, [status?.tunnelBroken])
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current)
+    }
+  }, [])
 
   useEffect(() => {
     let stop = false
@@ -60,6 +69,23 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
   const revoke = async (id: string): Promise<void> => {
     const next = await window.scdl.revokeDevice(id)
     setStatus(next)
+  }
+
+  const showCopyNotice = (text: string): void => {
+    setCopyNotice(text)
+    if (copyTimer.current) clearTimeout(copyTimer.current)
+    copyTimer.current = setTimeout(() => setCopyNotice(''), 2000)
+  }
+
+  const copyLink = async (url: string): Promise<void> => {
+    let clipboard: TextClipboard | undefined
+    try {
+      clipboard = navigator.clipboard
+    } catch {
+      clipboard = undefined
+    }
+    const result = await copyText(url, clipboard)
+    showCopyNotice(result === 'copied' ? 'Copied.' : 'Copy failed.')
   }
 
   const runningText = status?.running ? `Running on port ${status.port}.` : 'Not running.'
@@ -138,7 +164,24 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
         </small>
       </label>
       {settings.tunnelEnabled && status?.tunnelUrl ? (
-        <p className="psi-menu__tunnel">Away from home: {status.tunnelUrl}</p>
+        <div className="psi-menu__tunnel-row">
+          <p className="psi-menu__tunnel">Away from home: {status.tunnelUrl}</p>
+          <EbButton
+            type="button"
+            className="eb-button eb-button--secondary psi-menu__copy"
+            title="Copy the public link"
+            onClick={() => {
+              if (status.tunnelUrl) void copyLink(status.tunnelUrl)
+            }}
+          >
+            Copy
+          </EbButton>
+          {copyNotice ? (
+            <span className="psi-menu__toast" role="status">
+              {copyNotice}
+            </span>
+          ) : null}
+        </div>
       ) : null}
       {settings.tunnelEnabled && !status?.tunnelUrl && !status?.tunnelError ? (
         <p className="psi-menu__tunnel">Opening the tunnel...</p>

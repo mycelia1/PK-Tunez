@@ -144,12 +144,33 @@
   letter-spacing: 0.12em;
 }
 
+.psi-menu__tunnel-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.psi-menu__tunnel-row .psi-menu__tunnel {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .psi-menu__tunnel {
   margin: 0;
   font-size: 22px;
   font-weight: 700;
   line-height: 1.4;
   word-break: break-all;
+}
+
+.psi-menu__copy {
+  flex-shrink: 0;
+}
+
+.psi-menu__toast {
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .psi-menu__devices {

@@ -6,8 +6,7 @@ import { usePhoneSession } from '../usePhoneSession'
 import { colors, fonts } from '../theme/tokens'
 
 export function MenuDrawer({ navigation }: DrawerContentComponentProps) {
-  const { state, persist, downloadError, onSaveReport } = usePhoneSession()
-  const reportReady = downloadError.trim().length > 0
+  const { state, persist } = usePhoneSession()
   return (
     <DrawerContentScrollView style={styles.drawer} contentContainerStyle={styles.content}>
       <View style={styles.topRow}>
@@ -45,18 +44,23 @@ export function MenuDrawer({ navigation }: DrawerContentComponentProps) {
           }}
         />
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Save debug report"
-        accessibilityState={{ disabled: !reportReady }}
-        disabled={!reportReady}
-        style={[styles.row, reportReady ? null : styles.disabled]}
-        onPress={() => {
-          onSaveReport().catch(() => undefined)
-        }}
-      >
-        <Text style={styles.rowText}>Save debug report</Text>
-      </Pressable>
+      <View style={[styles.row, styles.reportRow]}>
+        <View style={styles.reportCopy}>
+          <Text style={styles.rowText}>Save debug reports</Text>
+          <Text style={styles.note}>
+            When this is on, each failed download saves its error text on this phone and on the home server.
+          </Text>
+        </View>
+        <Switch
+          accessibilityLabel="Save debug reports"
+          value={state.saveDebugReports}
+          trackColor={{ false: colors.muted, true: colors.teal }}
+          thumbColor={colors.papaya}
+          onValueChange={(saveDebugReports) => {
+            persist({ ...state, saveDebugReports }).catch(() => undefined)
+          }}
+        />
+      </View>
       <View style={styles.about}>
         <Text style={styles.kicker}>About</Text>
         <Text style={styles.aboutName}>PK-Tunez</Text>
@@ -102,7 +106,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyMedium,
     fontSize: 18
   },
-  disabled: { opacity: 0.4 },
+  reportRow: { alignItems: 'flex-start' },
+  reportCopy: { flex: 1, gap: 6 },
+  note: {
+    color: colors.mutedForeground,
+    fontFamily: fonts.body,
+    fontSize: 14
+  },
   about: { gap: 6, paddingTop: 28 },
   aboutName: {
     color: colors.papaya,

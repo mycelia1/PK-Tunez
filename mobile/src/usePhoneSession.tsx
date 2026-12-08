@@ -34,12 +34,19 @@ import { openTab } from './navigation/ref'
 
 export interface SavedState {
   autoSync: boolean
+  saveDebugReports: boolean
   serverUrl: string
   token: string
   tracks: PhoneTrack[]
 }
 
-const EMPTY: SavedState = { autoSync: true, serverUrl: '', token: '', tracks: [] }
+const EMPTY: SavedState = {
+  autoSync: true,
+  saveDebugReports: false,
+  serverUrl: '',
+  token: '',
+  tracks: []
+}
 
 function sessionOf(state: SavedState) {
   return { serverUrl: state.serverUrl, token: state.token, autoSync: state.autoSync }
@@ -72,7 +79,6 @@ export interface PhoneSessionValue {
   setMixName: (value: string) => void
   message: string
   setMessage: (value: string) => void
-  downloadError: string
   mixDrag: boolean
   setMixDrag: (value: boolean) => void
   busy: boolean
@@ -82,7 +88,6 @@ export interface PhoneSessionValue {
   refreshMixes: () => Promise<PhoneMixLibrary>
   onDownload: () => void
   onSyncAll: () => Promise<void>
-  onSaveReport: () => Promise<void>
   onPair: () => Promise<void>
   onSearch: () => void
   onPull: (track: LibraryTrack) => Promise<void>
@@ -115,7 +120,6 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const [openMixId, setOpenMixId] = useState('')
   const [mixName, setMixName] = useState('')
   const [message, setMessage] = useState('Paste a link, or share one into PK-Tunez.')
-  const [downloadError, setDownloadError] = useState('')
   const [mixDrag, setMixDrag] = useState(false)
   const [busy, setBusy] = useState(false)
   const stateRef = useRef(state)
@@ -181,6 +185,25 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     }
   }, [persist])
 
+  const saveDebugReport = useCallback(async (body: string): Promise<string> => {
+    const native = pkNative()
+    if (!native?.saveTextFile) return 'This phone cannot save the report.'
+    const text = formatPhoneReport(Date.now(), body)
+    try {
+      await native.saveTextFile(`pk-tunez-${Date.now()}.txt`, text)
+    } catch (error) {
+      return error instanceof Error ? error.message : 'Could not save the report.'
+    }
+    const current = stateRef.current
+    if (!current.token.trim() || !current.serverUrl.trim()) return 'Saved the report on this phone.'
+    try {
+      await sendPhoneReport(sessionOf(current), text)
+      return 'Saved the report on this phone and on the home server.'
+    } catch {
+      return 'Saved the report on this phone. The home server did not receive it.'
+    }
+  }, [])
+
   const run = useCallback(
     async (target: string, current: SavedState) => {
       setBusy(true)
@@ -193,18 +216,21 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         ]
         await persist({ ...current, tracks })
         const green = added.filter((track) => track.syncState === 'synced').length
-        setDownloadError('')
         setMessage(`Saved ${added.length} track(s). ${green} synced to the home server.`)
         openTab('Phone')
       } catch (error) {
         const text = error instanceof Error ? error.message : 'Download failed.'
-        setDownloadError(text)
-        setMessage(text)
+        if (!stateRef.current.saveDebugReports) {
+          setMessage(text)
+          return
+        }
+        const note = await saveDebugReport(text)
+        setMessage(`${text}\n${note}`)
       } finally {
         setBusy(false)
       }
     },
-    [persist]
+    [persist, saveDebugReport]
   )
 
   const onSyncAll = async () => {
@@ -244,34 +270,6 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       syncHold.current = false
       setBusy(false)
       void refreshLibrary()
-    }
-  }
-
-  const onSaveReport = async () => {
-    const body = downloadError.trim()
-    if (!body) return
-    const native = pkNative()
-    if (!native?.saveTextFile) {
-      setMessage('This phone cannot save the report.')
-      return
-    }
-    const text = formatPhoneReport(Date.now(), body)
-    try {
-      await native.saveTextFile(`pk-tunez-${Date.now()}.txt`, text)
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not save the report.')
-      return
-    }
-    const current = stateRef.current
-    if (!current.token.trim() || !current.serverUrl.trim()) {
-      setMessage('Saved the report on this phone.')
-      return
-    }
-    try {
-      await sendPhoneReport(sessionOf(current), text)
-      setMessage('Saved the report on this phone and on the home server.')
-    } catch {
-      setMessage('Saved the report on this phone. The home server did not receive it.')
     }
   }
 
@@ -567,7 +565,6 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     setMixName,
     message,
     setMessage,
-    downloadError,
     mixDrag,
     setMixDrag,
     busy,
@@ -577,7 +574,6 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     refreshMixes,
     onDownload,
     onSyncAll,
-    onSaveReport,
     onPair,
     onSearch,
     onPull,

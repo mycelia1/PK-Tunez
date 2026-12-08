@@ -1,7 +1,8 @@
 import React from 'react'
 import ReactTestRenderer from 'react-test-renderer'
 import App from '../App'
-import { downloadToPhone } from '../src/engine'
+import { downloadToPhone, sendPhoneReport } from '../src/engine'
+import { pkNative } from '../src/native'
 
 jest.mock('react-native-safe-area-context', () => {
   const react = require('react')
@@ -35,16 +36,21 @@ jest.mock('../src/engine', () => ({
   sendPhoneReport: jest.fn(async () => undefined)
 }))
 
-jest.mock('../src/native', () => ({
-  pkNative: () => ({
-    musicDir: async () => '/music',
-    consumeShare: async () => null,
-    readText: async () => '',
-    writeText: async () => true,
-    downloadToFile: async () => '/music/song.m4a',
-    uploadFile: async () => ({ status: 200, body: '{"duplicate":false}' })
-  })
-}))
+jest.mock('../src/native', () => {
+  const readText = jest.fn(async () => '')
+  const saveTextFile = jest.fn(async () => 'saved.txt')
+  return {
+    pkNative: () => ({
+      musicDir: async () => '/music',
+      consumeShare: async () => null,
+      readText,
+      writeText: async () => true,
+      downloadToFile: async () => '/music/song.m4a',
+      uploadFile: async () => ({ status: 200, body: '{"duplicate":false}' }),
+      saveTextFile
+    })
+  }
+})
 
 let renderer: ReactTestRenderer.ReactTestRenderer | undefined
 
@@ -79,6 +85,27 @@ async function flushUi() {
     })
   })
 }
+
+function nativeMocks() {
+  const native = pkNative()
+  if (!native) throw new Error('Native mock is missing.')
+  return {
+    readText: native.readText as jest.Mock,
+    saveTextFile: native.saveTextFile as jest.Mock
+  }
+}
+
+beforeEach(() => {
+  const { readText, saveTextFile } = nativeMocks()
+  readText.mockReset()
+  readText.mockImplementation(async () => '')
+  saveTextFile.mockReset()
+  saveTextFile.mockImplementation(async () => 'saved.txt')
+  ;(downloadToPhone as jest.Mock).mockReset()
+  ;(downloadToPhone as jest.Mock).mockResolvedValue([])
+  ;(sendPhoneReport as jest.Mock).mockReset()
+  ;(sendPhoneReport as jest.Mock).mockResolvedValue(undefined)
+})
 
 async function renderApp() {
   await ReactTestRenderer.act(async () => {
@@ -141,21 +168,68 @@ test('opens Pair, Auto-sync, and About from the menu', async () => {
   expect(tabLabels()).not.toContain('Pair')
 })
 
-test('keeps save debug report disabled until a download error exists', async () => {
-  await renderApp()
+async function openMenu() {
   const menu = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Open menu')
   await ReactTestRenderer.act(async () => {
     menu.props.onPress()
   })
-  const blocked = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Save debug report')
-  expect(blocked.props.accessibilityState.disabled).toBe(true)
-  ;(downloadToPhone as unknown as jest.Mock).mockRejectedValueOnce(new Error('offline'))
+}
+
+async function failDownload() {
+  ;(downloadToPhone as jest.Mock).mockRejectedValueOnce(new Error('offline'))
   await ReactTestRenderer.act(async () => {
-    renderer!.root.findByProps({ placeholder: 'YouTube or SoundCloud link' }).props.onChangeText('https://soundcloud.com/a/b')
+    renderer!.root
+      .findByProps({ placeholder: 'YouTube or SoundCloud link' })
+      .props.onChangeText('https://soundcloud.com/a/b')
   })
   await ReactTestRenderer.act(async () => {
     renderer!.root.findByProps({ accessibilityLabel: 'Download' }).props.onPress()
   })
-  const ready = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Save debug report')
-  expect(ready.props.accessibilityState.disabled).toBe(false)
+  await flushUi()
+}
+
+test('starts save debug reports off', async () => {
+  await renderApp()
+  await openMenu()
+  const control = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Save debug reports')
+  expect(control.props.value).toBe(false)
+  expect(JSON.stringify(renderer!.toJSON())).toContain(
+    'When this is on, each failed download saves its error text on this phone and on the home server.'
+  )
+})
+
+test('does not save a debug report when the switch is off', async () => {
+  await renderApp()
+  await failDownload()
+  expect(nativeMocks().saveTextFile).not.toHaveBeenCalled()
+  expect(sendPhoneReport).not.toHaveBeenCalled()
+  expect(JSON.stringify(renderer!.toJSON())).toContain('offline')
+})
+
+test('saves a debug report after a failed download when the switch is on', async () => {
+  nativeMocks().readText.mockImplementation(async () =>
+    JSON.stringify({
+      autoSync: true,
+      saveDebugReports: true,
+      serverUrl: 'https://home.example.com',
+      token: 'secret',
+      tracks: []
+    })
+  )
+  await renderApp()
+  await openMenu()
+  const control = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Save debug reports')
+  expect(control.props.value).toBe(true)
+  await failDownload()
+  expect(nativeMocks().saveTextFile).toHaveBeenCalledWith(
+    expect.stringMatching(/^pk-tunez-\d+\.txt$/),
+    expect.stringContaining('offline')
+  )
+  expect(sendPhoneReport).toHaveBeenCalledWith(
+    expect.objectContaining({ serverUrl: 'https://home.example.com', token: 'secret' }),
+    expect.stringContaining('offline')
+  )
+  const tree = JSON.stringify(renderer!.toJSON())
+  expect(tree).toContain('offline')
+  expect(tree).toContain('Saved the report on this phone and on the home server.')
 })
