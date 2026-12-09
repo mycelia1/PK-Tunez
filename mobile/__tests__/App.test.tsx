@@ -125,10 +125,17 @@ afterEach(async () => {
   }
 })
 
-test('shows the phone library title and the menu button', async () => {
+function appLogos() {
+  return renderer!.root.findAll(
+    (node) =>
+      node.props?.accessibilityLabel === 'PK-Tunez' &&
+      String(node.props?.source?.testUri ?? '').includes('assets/icons/icon.png')
+  )
+}
+
+test('shows the app logo and the menu button', async () => {
   await renderApp()
-  const tree = JSON.stringify(renderer!.toJSON())
-  expect(tree).toContain('PK-Tunez')
+  expect(appLogos().length).toBeGreaterThan(0)
   expect(renderer!.root.findAll((node) => node.props?.accessibilityLabel === 'Open menu').length).toBeGreaterThan(0)
 })
 
@@ -160,6 +167,7 @@ test('opens Pair, Auto-sync, and About from the menu', async () => {
   expect(tree).toContain('Pair')
   expect(tree).toContain('Auto-sync')
   expect(tree).toContain('About')
+  expect(appLogos().length).toBeGreaterThan(1)
   const pair = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Pair')
   await ReactTestRenderer.act(async () => {
     pair.props.onPress()

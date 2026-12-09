@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, Menu } from 'lucide-react-native'
 import { usePhoneSession } from '../usePhoneSession'
 import { colors, fonts } from '../theme/tokens'
+import { AppLogo } from './AppLogo'
 
 export function AppHeader({ onMenu, onBack }: { onMenu?: () => void; onBack?: () => void }) {
   const insets = useSafeAreaInsets()
@@ -29,7 +30,7 @@ export function AppHeader({ onMenu, onBack }: { onMenu?: () => void; onBack?: ()
             <Menu color={colors.papaya} size={24} />
           </Pressable>
         )}
-        <Text style={styles.title}>PK-Tunez</Text>
+        <AppLogo size={36} />
         <View style={styles.iconButton} />
       </View>
       <Text style={styles.message}>{message}</Text>
@@ -56,12 +57,6 @@ const styles = StyleSheet.create({
     height: 40,
     justifyContent: 'center',
     width: 40
-  },
-  title: {
-    color: colors.papaya,
-    fontFamily: fonts.heading,
-    fontSize: 22,
-    letterSpacing: 1
   },
   message: {
     color: colors.mutedForeground,

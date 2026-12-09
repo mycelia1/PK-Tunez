@@ -4,6 +4,7 @@ import { Link2, X } from 'lucide-react-native'
 import packageJson from '../../package.json'
 import { usePhoneSession } from '../usePhoneSession'
 import { colors, fonts } from '../theme/tokens'
+import { AppLogo } from './AppLogo'
 
 export function MenuDrawer({ navigation }: DrawerContentComponentProps) {
   const { state, persist } = usePhoneSession()
@@ -63,7 +64,7 @@ export function MenuDrawer({ navigation }: DrawerContentComponentProps) {
       </View>
       <View style={styles.about}>
         <Text style={styles.kicker}>About</Text>
-        <Text style={styles.aboutName}>PK-Tunez</Text>
+        <AppLogo size={64} />
         <Text style={styles.aboutVersion}>{packageJson.version}</Text>
       </View>
     </DrawerContentScrollView>
@@ -114,11 +115,6 @@ const styles = StyleSheet.create({
     fontSize: 14
   },
   about: { gap: 6, paddingTop: 28 },
-  aboutName: {
-    color: colors.papaya,
-    fontFamily: fonts.heading,
-    fontSize: 20
-  },
   aboutVersion: {
     color: colors.mutedForeground,
     fontFamily: fonts.body,
