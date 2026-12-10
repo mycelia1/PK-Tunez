@@ -1,6 +1,7 @@
 name: Mobile build
 
-# APK and iOS simulator check for the phone branch. This workflow does not publish a GitHub Release.
+# APK, iOS simulator, and unsigned iPhone IPA for the phone branch.
+# This workflow does not publish a GitHub Release. Sideloadly signs the IPA on a Mac.
 on:
   workflow_dispatch:
   push:
@@ -84,4 +85,73 @@ jobs:
         with:
           name: PK-Tunez-iOS-simulator-log
           path: mobile/ios-simulator-build.log
+          if-no-files-found: warn
+
+  ios-device:
+    name: iOS unsigned IPA
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Install CocoaPods
+        working-directory: mobile/ios
+        run: pod install
+
+      - name: Build unsigned iOS Release app
+        working-directory: mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace PKTunez.xcworkspace \
+            -scheme PKTunez \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$GITHUB_WORKSPACE/mobile/ios/build" \
+            ONLY_ACTIVE_ARCH=NO \
+            VALIDATE_PRODUCT=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            "CODE_SIGN_IDENTITY[sdk=iphoneos*]"="" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build \
+            | tee "$GITHUB_WORKSPACE/mobile/ios-device-build.log"
+
+      - name: Pack unsigned IPA
+        working-directory: mobile
+        run: |
+          sh scripts/package-unsigned-ipa.sh \
+            ios/build/Build/Products/Release-iphoneos/PKTunez.app \
+            ios-unsigned/PK-Tunez-iOS-unsigned.ipa
+          cp docs/install-on-iphone.md ios-unsigned/install-on-iphone.md
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PK-Tunez-iOS-unsigned
+          path: |
+            mobile/ios-unsigned/PK-Tunez-iOS-unsigned.ipa
+            mobile/ios-unsigned/install-on-iphone.md
+          if-no-files-found: error
+
+      - name: Upload iOS device build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PK-Tunez-iOS-device-log
+          path: mobile/ios-device-build.log
           if-no-files-found: warn
