@@ -39,6 +39,8 @@ jest.mock('../src/engine', () => ({
 jest.mock('../src/native', () => {
   const readText = jest.fn(async () => '')
   const saveTextFile = jest.fn(async () => 'saved.txt')
+  const beginBackgroundWork = jest.fn(async () => true)
+  const endBackgroundWork = jest.fn(async () => true)
   return {
     pkNative: () => ({
       musicDir: async () => '/music',
@@ -47,7 +49,9 @@ jest.mock('../src/native', () => {
       writeText: async () => true,
       downloadToFile: async () => '/music/song.m4a',
       uploadFile: async () => ({ status: 200, body: '{"duplicate":false}' }),
-      saveTextFile
+      saveTextFile,
+      beginBackgroundWork,
+      endBackgroundWork
     })
   }
 })
@@ -91,7 +95,9 @@ function nativeMocks() {
   if (!native) throw new Error('Native mock is missing.')
   return {
     readText: native.readText as jest.Mock,
-    saveTextFile: native.saveTextFile as jest.Mock
+    saveTextFile: native.saveTextFile as jest.Mock,
+    beginBackgroundWork: native.beginBackgroundWork as jest.Mock,
+    endBackgroundWork: native.endBackgroundWork as jest.Mock
   }
 }
 
@@ -101,6 +107,11 @@ beforeEach(() => {
   readText.mockImplementation(async () => '')
   saveTextFile.mockReset()
   saveTextFile.mockImplementation(async () => 'saved.txt')
+  const { beginBackgroundWork, endBackgroundWork } = nativeMocks()
+  beginBackgroundWork.mockReset()
+  beginBackgroundWork.mockImplementation(async () => true)
+  endBackgroundWork.mockReset()
+  endBackgroundWork.mockImplementation(async () => true)
   ;(downloadToPhone as jest.Mock).mockReset()
   ;(downloadToPhone as jest.Mock).mockResolvedValue([])
   ;(sendPhoneReport as jest.Mock).mockReset()
@@ -183,17 +194,19 @@ async function openMenu() {
   })
 }
 
-async function failDownload() {
-  ;(downloadToPhone as jest.Mock).mockRejectedValueOnce(new Error('offline'))
+async function startDownload(url = 'https://soundcloud.com/a/b') {
   await ReactTestRenderer.act(async () => {
-    renderer!.root
-      .findByProps({ placeholder: 'YouTube or SoundCloud link' })
-      .props.onChangeText('https://soundcloud.com/a/b')
+    renderer!.root.findByProps({ placeholder: 'YouTube or SoundCloud link' }).props.onChangeText(url)
   })
   await ReactTestRenderer.act(async () => {
     renderer!.root.findByProps({ accessibilityLabel: 'Download' }).props.onPress()
   })
   await flushUi()
+}
+
+async function failDownload() {
+  ;(downloadToPhone as jest.Mock).mockRejectedValueOnce(new Error('offline'))
+  await startDownload()
 }
 
 test('starts save debug reports off', async () => {
@@ -211,6 +224,8 @@ test('does not save a debug report when the switch is off', async () => {
   await failDownload()
   expect(nativeMocks().saveTextFile).not.toHaveBeenCalled()
   expect(sendPhoneReport).not.toHaveBeenCalled()
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalledTimes(1)
+  expect(nativeMocks().endBackgroundWork).toHaveBeenCalledTimes(1)
   expect(JSON.stringify(renderer!.toJSON())).toContain('offline')
 })
 
@@ -237,7 +252,31 @@ test('saves a debug report after a failed download when the switch is on', async
     expect.objectContaining({ serverUrl: 'https://home.example.com', token: 'secret' }),
     expect.stringContaining('offline')
   )
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalledTimes(1)
+  expect(nativeMocks().endBackgroundWork).toHaveBeenCalledTimes(1)
+  const reportOrder = (sendPhoneReport as jest.Mock).mock.invocationCallOrder[0]
+  const endOrder = nativeMocks().endBackgroundWork.mock.invocationCallOrder[0]
+  expect(reportOrder).toBeLessThan(endOrder)
   const tree = JSON.stringify(renderer!.toJSON())
   expect(tree).toContain('offline')
   expect(tree).toContain('Saved the report on this phone and on the home server.')
+})
+
+test('holds background work around a successful download', async () => {
+  const steps: string[] = []
+  nativeMocks().beginBackgroundWork.mockImplementation(async () => {
+    steps.push('begin')
+    return true
+  })
+  nativeMocks().endBackgroundWork.mockImplementation(async () => {
+    steps.push('end')
+    return true
+  })
+  ;(downloadToPhone as jest.Mock).mockImplementation(async () => {
+    steps.push('download')
+    return []
+  })
+  await renderApp()
+  await startDownload()
+  expect(steps).toEqual(['begin', 'download', 'end'])
 })

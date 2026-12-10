@@ -8,7 +8,7 @@ import {
   type MutableRefObject,
   type ReactNode
 } from 'react'
-import { Alert, AppState, Linking } from 'react-native'
+import { Alert, AppState, Linking, PermissionsAndroid, Platform } from 'react-native'
 import type { LibraryFolder, LibraryTrack, PhoneMix, PhoneMixLibrary } from '../../src/shared/serverProtocol'
 import { linkFromShare } from '../../src/shared/shareLink'
 import { mergeRefreshedTracks } from '../../src/shared/phoneLibrary'
@@ -50,6 +50,22 @@ const EMPTY: SavedState = {
 
 function sessionOf(state: SavedState) {
   return { serverUrl: state.serverUrl, token: state.token, autoSync: state.autoSync }
+}
+
+const DOWNLOAD_LEAVE_WARNING =
+  'Notifications are off. The download can stop when you leave the app.'
+
+async function downloadLeaveWarning(): Promise<string | null> {
+  if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return null
+  try {
+    const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+    if (await PermissionsAndroid.check(permission)) return null
+    const result = await PermissionsAndroid.request(permission)
+    if (result === PermissionsAndroid.RESULTS.GRANTED) return null
+    return DOWNLOAD_LEAVE_WARNING
+  } catch {
+    return DOWNLOAD_LEAVE_WARNING
+  }
 }
 
 function parentFolder(path: string): string {
@@ -208,7 +224,20 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     async (target: string, current: SavedState) => {
       setBusy(true)
       setMessage('Downloading...')
+      const native = pkNative()
+      let held = false
       try {
+        const warning = await downloadLeaveWarning()
+        if (native?.beginBackgroundWork) {
+          try {
+            held = await native.beginBackgroundWork()
+          } catch {
+            held = false
+          }
+        }
+        const serviceWarning = !held && native?.beginBackgroundWork ? DOWNLOAD_LEAVE_WARNING : null
+        const note = warning ?? serviceWarning
+        if (note) setMessage(`Downloading...\n${note}`)
         const added = await downloadToPhone(target, sessionOf(current))
         const tracks = [
           ...added,
@@ -227,6 +256,13 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         const note = await saveDebugReport(text)
         setMessage(`${text}\n${note}`)
       } finally {
+        if (held && native?.endBackgroundWork) {
+          try {
+            await native.endBackgroundWork()
+          } catch {
+            // The service is already stopped.
+          }
+        }
         setBusy(false)
       }
     },
