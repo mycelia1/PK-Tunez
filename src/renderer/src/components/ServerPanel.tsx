@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../shared/types'
 import type { PairingTicket, ServerStatus } from '../../../shared/serverProtocol'
+import { copyText, type TextClipboard } from '../utils/copyText'
 import { EbButton } from './EbButton'
 
 interface ServerPanelProps {
@@ -12,17 +13,14 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
   const [status, setStatus] = useState<ServerStatus | null>(null)
   const [pairing, setPairing] = useState<PairingTicket | null>(null)
   const [message, setMessage] = useState('')
-  const toldBroken = useRef(false)
+  const [copyNotice, setCopyNotice] = useState('')
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    if (!status?.tunnelBroken) {
-      toldBroken.current = false
-      return
+    return () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current)
     }
-    if (toldBroken.current) return
-    toldBroken.current = true
-    window.alert('The public link stopped. Generate a new link, then pair the phone again.')
-  }, [status?.tunnelBroken])
+  }, [])
 
   useEffect(() => {
     let stop = false
@@ -50,16 +48,33 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
     setMessage('This code works for 10 minutes. The phone uses it once.')
   }
 
-  const generateLink = async (): Promise<void> => {
-    setMessage('Opening a new public link...')
-    const next = await window.scdl.restartTunnel()
+  const retryTailscale = async (): Promise<void> => {
+    setMessage('Opening the Tailscale address...')
+    const next = await window.scdl.retryTailscale()
     setStatus(next)
-    setMessage(next.tunnelUrl ? 'Pair the phone with this new address.' : 'Opening the tunnel...')
+    setMessage('')
   }
 
   const revoke = async (id: string): Promise<void> => {
     const next = await window.scdl.revokeDevice(id)
     setStatus(next)
+  }
+
+  const showCopyNotice = (text: string): void => {
+    setCopyNotice(text)
+    if (copyTimer.current) clearTimeout(copyTimer.current)
+    copyTimer.current = setTimeout(() => setCopyNotice(''), 2000)
+  }
+
+  const copyLink = async (url: string): Promise<void> => {
+    let clipboard: TextClipboard | undefined
+    try {
+      clipboard = navigator.clipboard
+    } catch {
+      clipboard = undefined
+    }
+    const result = await copyText(url, clipboard)
+    showCopyNotice(result === 'copied' ? 'Copied.' : 'Copy failed.')
   }
 
   const runningText = status?.running ? `Running on port ${status.port}.` : 'Not running.'
@@ -91,63 +106,54 @@ export function ServerPanel({ settings, onChange }: ServerPanelProps): JSX.Eleme
         Quit from the tray icon to stop it.
       </small>
       {status?.error ? <small className="psi-menu__help">{status.error}</small> : null}
+
+      <small className="psi-menu__help">
+        On this Wi-Fi the phone uses the network address. Away from home it uses the Tailscale
+        address. Pair once. The phone needs the Tailscale app only when it is away.
+      </small>
       {status?.lanUrls.length ? (
-        <small className="psi-menu__help">On this network: {status.lanUrls.join(', ')}</small>
+        <div className="psi-menu__tunnel-row">
+          <p className="psi-menu__tunnel">On this network: {status.lanUrls.join(', ')}</p>
+          <EbButton
+            type="button"
+            className="eb-button eb-button--secondary psi-menu__copy"
+            title="Copy the network address"
+            onClick={() => {
+              const first = status.lanUrls[0]
+              if (first) void copyLink(first)
+            }}
+          >
+            Copy
+          </EbButton>
+        </div>
       ) : null}
-
-      <label className="psi-menu__toggle">
-        <input
-          type="checkbox"
-          checked={settings.tunnelEnabled}
-          onChange={(event) => {
-            const enabled = event.target.checked
-            onChange({ tunnelEnabled: enabled })
-            if (enabled && !settings.tunnelEnabled) {
-              window.alert(
-                'Save PSI Settings. Then quit PK-Tunez from the tray icon and open it again. The public link appears after that restart.'
-              )
-            }
-          }}
-        />
-        <span>Allow phones away from home (cloudflared)</span>
-      </label>
-      <label className="psi-menu__field">
-        <span className="eb-label">Cloudflare tunnel token</span>
-        <input
-          className="eb-input"
-          type="password"
-          value={settings.tunnelToken}
-          placeholder="empty = temporary address"
-          autoComplete="off"
-          onChange={(event) => onChange({ tunnelToken: event.target.value })}
-        />
-      </label>
-      <label className="psi-menu__field">
-        <span className="eb-label">Tunnel host name</span>
-        <input
-          className="eb-input"
-          type="text"
-          value={settings.tunnelHostname}
-          placeholder="home.example.com"
-          onChange={(event) => onChange({ tunnelHostname: event.target.value })}
-        />
-        <small className="psi-menu__help">
-          Leave the token empty. PK-Tunez creates a temporary public address. When that address
-          stops, generate a new one and pair the phone again. A token uses the host name you set
-          in Cloudflare, and that address stays the same.
-        </small>
-      </label>
-      {settings.tunnelEnabled && status?.tunnelUrl ? (
-        <p className="psi-menu__tunnel">Away from home: {status.tunnelUrl}</p>
+      {status?.running && status.tailscaleUrl ? (
+        <div className="psi-menu__tunnel-row">
+          <p className="psi-menu__tunnel">Away from home: {status.tailscaleUrl}</p>
+          <EbButton
+            type="button"
+            className="eb-button eb-button--secondary psi-menu__copy"
+            title="Copy the Tailscale address"
+            onClick={() => {
+              if (status.tailscaleUrl) void copyLink(status.tailscaleUrl)
+            }}
+          >
+            Copy
+          </EbButton>
+        </div>
       ) : null}
-      {settings.tunnelEnabled && !status?.tunnelUrl && !status?.tunnelError ? (
-        <p className="psi-menu__tunnel">Opening the tunnel...</p>
+      {copyNotice ? (
+        <span className="psi-menu__toast" role="status">
+          {copyNotice}
+        </span>
       ) : null}
-      {status?.tunnelError ? <p className="psi-menu__tunnel">{status.tunnelError}</p> : null}
-
-      {status?.tunnelBroken ? (
-        <EbButton type="button" className="eb-button eb-button--secondary" onClick={() => void generateLink()}>
-          Generate new link
+      {status?.running && !status.tailscaleUrl && !status.tailscaleError ? (
+        <p className="psi-menu__tunnel">Opening the Tailscale address...</p>
+      ) : null}
+      {status?.tailscaleError ? <p className="psi-menu__tunnel">{status.tailscaleError}</p> : null}
+      {status?.running && status.tailscaleError ? (
+        <EbButton type="button" className="eb-button eb-button--secondary" onClick={() => void retryTailscale()}>
+          Try Tailscale again
         </EbButton>
       ) : null}
 

@@ -1,41 +1,282 @@
-import React from 'react';
-import ReactTestRenderer from 'react-test-renderer';
-import App from '../App';
+import React from 'react'
+import ReactTestRenderer from 'react-test-renderer'
+import App from '../App'
+import { downloadToPhone, sendPhoneReport } from '../src/engine'
+import { pkNative } from '../src/native'
 
 jest.mock('react-native-safe-area-context', () => {
-  const React = require('react');
-  const { View } = require('react-native');
+  const react = require('react')
+  const { View } = require('react-native')
+  const insets = { top: 0, right: 0, bottom: 0, left: 0 }
   return {
     SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
     SafeAreaView: ({ children, style }: { children: React.ReactNode; style?: object }) =>
-      React.createElement(View, { style }, children),
-  };
-});
+      react.createElement(View, { style }, children),
+    useSafeAreaInsets: () => insets,
+    SafeAreaInsetsContext: react.createContext(insets),
+    initialWindowMetrics: { insets, frame: { x: 0, y: 0, width: 390, height: 844 } }
+  }
+})
 
 jest.mock('../src/engine', () => ({
-  downloadToPhone: async () => [],
-  pairWithServer: async () => 'token',
-  pullFromServer: async () => {
-    throw new Error('not used');
-  },
-  searchServer: async () => [],
-}));
-
-jest.mock('../src/native', () => ({
-  pkNative: () => ({
-    musicDir: async () => '/music',
-    consumeShare: async () => null,
-    readText: async () => '',
-    writeText: async () => true,
-    downloadToFile: async () => '/music/song.m4a',
-    uploadFile: async () => ({ status: 200, body: '{"duplicate":false}' }),
+  downloadToPhone: jest.fn(async () => []),
+  pairWithServer: jest.fn(async () => ({ token: 'token', lan: [], remote: '' })),
+  pullFromServer: jest.fn(async () => {
+    throw new Error('not used')
   }),
-}));
+  fetchLibrary: jest.fn(async () => ({ tracks: [], folders: [], nextCursor: null })),
+  fetchMixes: jest.fn(async () => ({ mixes: [], activeMixId: '' })),
+  createServerMix: jest.fn(async () => ({ mixes: [], activeMixId: '' })),
+  deleteServerMix: jest.fn(async () => ({ mixes: [], activeMixId: '' })),
+  saveServerMix: jest.fn(async () => ({ id: 'mix', name: 'Mix', tracks: [] })),
+  randomServerTrack: jest.fn(async () => {
+    throw new Error('not used')
+  }),
+  uploadTrack: jest.fn(async () => undefined),
+  sendPhoneReport: jest.fn(async () => undefined)
+}))
 
-test('shows the phone library title', async () => {
-  let renderer: ReactTestRenderer.ReactTestRenderer;
-  await ReactTestRenderer.act(() => {
-    renderer = ReactTestRenderer.create(<App />);
-  });
-  expect(JSON.stringify(renderer!.toJSON())).toContain('PK-Tunez');
-});
+jest.mock('../src/native', () => {
+  const readText = jest.fn(async () => '')
+  const saveTextFile = jest.fn(async () => 'saved.txt')
+  const beginBackgroundWork = jest.fn(async () => true)
+  const endBackgroundWork = jest.fn(async () => true)
+  return {
+    pkNative: () => ({
+      musicDir: async () => '/music',
+      consumeShare: async () => null,
+      readText,
+      writeText: async () => true,
+      downloadToFile: async () => '/music/song.m4a',
+      uploadFile: async () => ({ status: 200, body: '{"duplicate":false}' }),
+      saveTextFile,
+      beginBackgroundWork,
+      endBackgroundWork
+    })
+  }
+})
+
+let renderer: ReactTestRenderer.ReactTestRenderer | undefined
+
+function tabHosts() {
+  return renderer!.root.findAll(
+    (node) =>
+      node.props?.accessibilityRole === 'tab' && typeof node.props.accessibilityLabel === 'string'
+  )
+}
+
+function tabLabels() {
+  return [...new Set(tabHosts().map((node) => String(node.props.accessibilityLabel)))]
+}
+
+function pressTab(label: string) {
+  const host = tabHosts().find((node) => node.props.accessibilityLabel === label)
+  let current = host
+  while (current) {
+    if (typeof current.props?.onPress === 'function') {
+      current.props.onPress()
+      return
+    }
+    current = current.parent ?? undefined
+  }
+  throw new Error(`No press handler for ${label}`)
+}
+
+async function flushUi() {
+  await ReactTestRenderer.act(async () => {
+    await new Promise<void>((resolve) => {
+      setTimeout(() => resolve(), 50)
+    })
+  })
+}
+
+function nativeMocks() {
+  const native = pkNative()
+  if (!native) throw new Error('Native mock is missing.')
+  return {
+    readText: native.readText as jest.Mock,
+    saveTextFile: native.saveTextFile as jest.Mock,
+    beginBackgroundWork: native.beginBackgroundWork as jest.Mock,
+    endBackgroundWork: native.endBackgroundWork as jest.Mock
+  }
+}
+
+beforeEach(() => {
+  const { readText, saveTextFile } = nativeMocks()
+  readText.mockReset()
+  readText.mockImplementation(async () => '')
+  saveTextFile.mockReset()
+  saveTextFile.mockImplementation(async () => 'saved.txt')
+  const { beginBackgroundWork, endBackgroundWork } = nativeMocks()
+  beginBackgroundWork.mockReset()
+  beginBackgroundWork.mockImplementation(async () => true)
+  endBackgroundWork.mockReset()
+  endBackgroundWork.mockImplementation(async () => true)
+  ;(downloadToPhone as jest.Mock).mockReset()
+  ;(downloadToPhone as jest.Mock).mockResolvedValue([])
+  ;(sendPhoneReport as jest.Mock).mockReset()
+  ;(sendPhoneReport as jest.Mock).mockResolvedValue(undefined)
+})
+
+async function renderApp() {
+  await ReactTestRenderer.act(async () => {
+    renderer = ReactTestRenderer.create(<App />)
+  })
+  await flushUi()
+  return renderer!
+}
+
+afterEach(async () => {
+  await flushUi()
+  if (renderer) {
+    await ReactTestRenderer.act(async () => {
+      renderer?.unmount()
+    })
+    renderer = undefined
+  }
+})
+
+function appLogos() {
+  return renderer!.root.findAll(
+    (node) =>
+      node.props?.accessibilityLabel === 'PK-Tunez' &&
+      String(node.props?.source?.testUri ?? '').includes('assets/icons/icon.png')
+  )
+}
+
+test('shows the app logo and the menu button', async () => {
+  await renderApp()
+  expect(appLogos().length).toBeGreaterThan(0)
+  expect(renderer!.root.findAll((node) => node.props?.accessibilityLabel === 'Open menu').length).toBeGreaterThan(0)
+})
+
+test('puts Get, Phone, Library, and Mix on the bottom bar', async () => {
+  await renderApp()
+  expect(tabLabels().sort()).toEqual(['Get', 'Library', 'Mix', 'Phone'])
+})
+
+test('opens a tab from the bottom bar', async () => {
+  await renderApp()
+  await ReactTestRenderer.act(async () => {
+    pressTab('Phone')
+  })
+  await flushUi()
+  const text = renderer!.root
+    .findAll((node) => Array.isArray(node.children) && node.children.some((child) => typeof child === 'string'))
+    .flatMap((node) => node.children)
+    .filter((child): child is string => typeof child === 'string')
+  expect(text).toContain('No tracks on this phone yet.')
+})
+
+test('opens Pair, Auto-sync, and About from the menu', async () => {
+  await renderApp()
+  const menu = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Open menu')
+  await ReactTestRenderer.act(async () => {
+    menu.props.onPress()
+  })
+  const tree = JSON.stringify(renderer!.toJSON())
+  expect(tree).toContain('Pair')
+  expect(tree).toContain('Auto-sync')
+  expect(tree).toContain('About')
+  expect(appLogos().length).toBeGreaterThan(1)
+  const pair = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Pair')
+  await ReactTestRenderer.act(async () => {
+    pair.props.onPress()
+  })
+  expect(JSON.stringify(renderer!.toJSON())).toContain('Home server address from the PSI menu.')
+  expect(tabLabels()).not.toContain('Pair')
+})
+
+async function openMenu() {
+  const menu = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Open menu')
+  await ReactTestRenderer.act(async () => {
+    menu.props.onPress()
+  })
+}
+
+async function startDownload(url = 'https://soundcloud.com/a/b') {
+  await ReactTestRenderer.act(async () => {
+    renderer!.root.findByProps({ placeholder: 'YouTube or SoundCloud link' }).props.onChangeText(url)
+  })
+  await ReactTestRenderer.act(async () => {
+    renderer!.root.findByProps({ accessibilityLabel: 'Download' }).props.onPress()
+  })
+  await flushUi()
+}
+
+async function failDownload() {
+  ;(downloadToPhone as jest.Mock).mockRejectedValueOnce(new Error('offline'))
+  await startDownload()
+}
+
+test('starts save debug reports off', async () => {
+  await renderApp()
+  await openMenu()
+  const control = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Save debug reports')
+  expect(control.props.value).toBe(false)
+  expect(JSON.stringify(renderer!.toJSON())).toContain(
+    'When this is on, each failed download saves its error text on this phone and on the home server.'
+  )
+})
+
+test('does not save a debug report when the switch is off', async () => {
+  await renderApp()
+  await failDownload()
+  expect(nativeMocks().saveTextFile).not.toHaveBeenCalled()
+  expect(sendPhoneReport).not.toHaveBeenCalled()
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalledTimes(1)
+  expect(nativeMocks().endBackgroundWork).toHaveBeenCalledTimes(1)
+  expect(JSON.stringify(renderer!.toJSON())).toContain('offline')
+})
+
+test('saves a debug report after a failed download when the switch is on', async () => {
+  nativeMocks().readText.mockImplementation(async () =>
+    JSON.stringify({
+      autoSync: true,
+      saveDebugReports: true,
+      serverUrl: 'https://home.example.com',
+      token: 'secret',
+      tracks: []
+    })
+  )
+  await renderApp()
+  await openMenu()
+  const control = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Save debug reports')
+  expect(control.props.value).toBe(true)
+  await failDownload()
+  expect(nativeMocks().saveTextFile).toHaveBeenCalledWith(
+    expect.stringMatching(/^pk-tunez-\d+\.txt$/),
+    expect.stringContaining('offline')
+  )
+  expect(sendPhoneReport).toHaveBeenCalledWith(
+    expect.objectContaining({ serverUrl: 'https://home.example.com', token: 'secret' }),
+    expect.stringContaining('offline')
+  )
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalledTimes(1)
+  expect(nativeMocks().endBackgroundWork).toHaveBeenCalledTimes(1)
+  const reportOrder = (sendPhoneReport as jest.Mock).mock.invocationCallOrder[0]
+  const endOrder = nativeMocks().endBackgroundWork.mock.invocationCallOrder[0]
+  expect(reportOrder).toBeLessThan(endOrder)
+  const tree = JSON.stringify(renderer!.toJSON())
+  expect(tree).toContain('offline')
+  expect(tree).toContain('Saved the report on this phone and on the home server.')
+})
+
+test('holds background work around a successful download', async () => {
+  const steps: string[] = []
+  nativeMocks().beginBackgroundWork.mockImplementation(async () => {
+    steps.push('begin')
+    return true
+  })
+  nativeMocks().endBackgroundWork.mockImplementation(async () => {
+    steps.push('end')
+    return true
+  })
+  ;(downloadToPhone as jest.Mock).mockImplementation(async () => {
+    steps.push('download')
+    return []
+  })
+  await renderApp()
+  await startDownload()
+  expect(steps).toEqual(['begin', 'download', 'end'])
+})

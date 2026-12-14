@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { PhoneMixTrack } from '../../src/shared/serverProtocol'
 import { moveItem } from '../../src/shared/moveItem'
+import { colors, fonts } from './theme/tokens'
 
 const ROW = 48
 
@@ -107,8 +108,15 @@ export function MixTracks({ tracks, onCommit, onRemove, onDragChange }: MixTrack
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: ROW },
-  lifted: { backgroundColor: '#2c3644' },
-  trackText: { flex: 1, color: '#f4e7c5' },
-  link: { color: '#e2b33c', fontWeight: '700' }
+  track: {
+    alignItems: 'center',
+    borderBottomColor: colors.cardBorder,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: 10,
+    minHeight: ROW
+  },
+  lifted: { backgroundColor: colors.muted },
+  trackText: { color: colors.papaya, flex: 1, fontFamily: fonts.bodyMedium, fontSize: 16 },
+  link: { color: colors.teal, fontFamily: fonts.bodySemi, fontSize: 15 }
 })

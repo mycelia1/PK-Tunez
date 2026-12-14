@@ -16,6 +16,14 @@
 		A1PKDL000000000000000004 /* PkDownload.m in Sources */ = {isa = PBXBuildFile; fileRef = A1PKDL000000000000000002 /* PkDownload.m */; };
 		A1SHARE0000000000000004 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1SHARE0000000000000001 /* ShareViewController.swift */; };
 		A1SHARE0000000000000008 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1SHARE0000000000000003 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1FONT00000000000000B1 /* Orbitron-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F1 /* Orbitron-Regular.ttf */; };
+		A1FONT00000000000000B2 /* Orbitron-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F2 /* Orbitron-Medium.ttf */; };
+		A1FONT00000000000000B3 /* Orbitron-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F3 /* Orbitron-SemiBold.ttf */; };
+		A1FONT00000000000000B4 /* Orbitron-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F4 /* Orbitron-Bold.ttf */; };
+		A1FONT00000000000000B5 /* Rajdhani-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F5 /* Rajdhani-Regular.ttf */; };
+		A1FONT00000000000000B6 /* Rajdhani-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F6 /* Rajdhani-Medium.ttf */; };
+		A1FONT00000000000000B7 /* Rajdhani-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F7 /* Rajdhani-SemiBold.ttf */; };
+		A1FONT00000000000000B8 /* Rajdhani-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F8 /* Rajdhani-Bold.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -35,6 +43,14 @@
 		A1SHARE0000000000000001 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		A1SHARE0000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1SHARE0000000000000003 /* Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1FONT00000000000000F1 /* Orbitron-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Orbitron-Regular.ttf"; sourceTree = "<group>"; };
+		A1FONT00000000000000F2 /* Orbitron-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Orbitron-Medium.ttf"; sourceTree = "<group>"; };
+		A1FONT00000000000000F3 /* Orbitron-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Orbitron-SemiBold.ttf"; sourceTree = "<group>"; };
+		A1FONT00000000000000F4 /* Orbitron-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Orbitron-Bold.ttf"; sourceTree = "<group>"; };
+		A1FONT00000000000000F5 /* Rajdhani-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Rajdhani-Regular.ttf"; sourceTree = "<group>"; };
+		A1FONT00000000000000F6 /* Rajdhani-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Rajdhani-Medium.ttf"; sourceTree = "<group>"; };
+		A1FONT00000000000000F7 /* Rajdhani-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Rajdhani-SemiBold.ttf"; sourceTree = "<group>"; };
+		A1FONT00000000000000F8 /* Rajdhani-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Rajdhani-Bold.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -84,6 +100,7 @@
 			isa = PBXGroup;
 			children = (
 				13B07FAE1A68108700A75B9A /* PKTunez */,
+				A1FONT00000000000000G1 /* Fonts */,
 				A1SHARE000000000000000D /* Share */,
 				832341AE1AAA6A7D00B99B32 /* Libraries */,
 				83CBBA001A601CBA00E9B192 /* Products */,
@@ -111,6 +128,22 @@
 				5709B34CF0A7D63546082F79 /* Pods-PKTunez.release.xcconfig */,
 			);
 			path = Pods;
+			sourceTree = "<group>";
+		};
+		A1FONT00000000000000G1 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				A1FONT00000000000000F1 /* Orbitron-Regular.ttf */,
+				A1FONT00000000000000F2 /* Orbitron-Medium.ttf */,
+				A1FONT00000000000000F3 /* Orbitron-SemiBold.ttf */,
+				A1FONT00000000000000F4 /* Orbitron-Bold.ttf */,
+				A1FONT00000000000000F5 /* Rajdhani-Regular.ttf */,
+				A1FONT00000000000000F6 /* Rajdhani-Medium.ttf */,
+				A1FONT00000000000000F7 /* Rajdhani-SemiBold.ttf */,
+				A1FONT00000000000000F8 /* Rajdhani-Bold.ttf */,
+			);
+			name = Fonts;
+			path = "../assets/fonts";
 			sourceTree = "<group>";
 		};
 		A1SHARE000000000000000D /* Share */ = {
@@ -205,6 +238,14 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
+				A1FONT00000000000000B1 /* Orbitron-Regular.ttf in Resources */,
+				A1FONT00000000000000B2 /* Orbitron-Medium.ttf in Resources */,
+				A1FONT00000000000000B3 /* Orbitron-SemiBold.ttf in Resources */,
+				A1FONT00000000000000B4 /* Orbitron-Bold.ttf in Resources */,
+				A1FONT00000000000000B5 /* Rajdhani-Regular.ttf in Resources */,
+				A1FONT00000000000000B6 /* Rajdhani-Medium.ttf in Resources */,
+				A1FONT00000000000000B7 /* Rajdhani-SemiBold.ttf in Resources */,
+				A1FONT00000000000000B8 /* Rajdhani-Bold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

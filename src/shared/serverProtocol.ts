@@ -13,6 +13,10 @@ export interface PairResponse {
   token: string
   deviceId: string
   name: string
+  /** Private Wi-Fi addresses for this computer. */
+  lan: string[]
+  /** Tailscale HTTPS address. Null when Serve is down. */
+  remote: string | null
 }
 
 export interface HealthResponse {
@@ -20,6 +24,10 @@ export interface HealthResponse {
   name: 'pk-tunez'
   version: string
   tracks: number
+  /** Private Wi-Fi addresses for this computer. */
+  lan: string[]
+  /** Tailscale HTTPS address. Null when Serve is down. */
+  remote: string | null
 }
 
 export interface LibraryTrack {
@@ -102,10 +110,11 @@ export interface ApiError {
   error: string
 }
 
-/** What a pairing QR code contains. The phone tries `lan` first, then `tunnel`. */
+/** What a pairing QR code contains. `tunnel` is the Tailscale HTTPS address. */
 export interface PairingPayload {
   v: 1
   lan: string | null
+  /** Tailscale HTTPS address, or null when Serve is down. */
   tunnel: string | null
   port: number
   code: string
@@ -115,10 +124,9 @@ export interface ServerStatus {
   running: boolean
   port: number
   lanUrls: string[]
-  tunnelUrl: string | null
-  tunnelError: string | null
-  /** True when a temporary public link died and the phone must pair again. */
-  tunnelBroken: boolean
+  /** Tailscale HTTPS address. Null when Serve is down. */
+  tailscaleUrl: string | null
+  tailscaleError: string | null
   error: string | null
   devices: Array<{ id: string; name: string; createdAt: number }>
 }

@@ -21,6 +21,9 @@ export interface PkNative {
   ): Promise<{ status: number; body: string }>
   saveTextFile(name: string, text: string): Promise<string>
   openFile(filePath: string): Promise<boolean>
+  /** Android only. Holds the dataSync foreground service. Nested calls share one service. */
+  beginBackgroundWork?(): Promise<boolean>
+  endBackgroundWork?(): Promise<boolean>
 }
 
 export function pkNative(): PkNative | null {

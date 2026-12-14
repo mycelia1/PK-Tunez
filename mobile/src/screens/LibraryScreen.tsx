@@ -1,0 +1,119 @@
+import { useCallback } from 'react'
+import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native'
+import { useFocusEffect } from '@react-navigation/native'
+import { usePhoneSession } from '../usePhoneSession'
+import { ui } from '../theme/ui'
+import { colors } from '../theme/tokens'
+
+export function LibraryScreen() {
+  const {
+    query,
+    setQuery,
+    folderPath,
+    results,
+    folders,
+    nextCursor,
+    pullingId,
+    searching,
+    busy,
+    searchMode,
+    loadPage,
+    loadMore,
+    onSearch,
+    onRandom,
+    onPull,
+    onDownloadFolder,
+    showParentFolder,
+    openFolder,
+    addToMix
+  } = usePhoneSession()
+
+  useFocusEffect(
+    useCallback(() => {
+      if (searchMode.current && !folderPath) return
+      void loadPage({ q: '', dir: folderPath, cursor: 0, append: false })
+    }, [folderPath, loadPage, searchMode])
+  )
+
+  return (
+    <View style={ui.screen}>
+      <TextInput
+        style={ui.input}
+        value={query}
+        placeholder="Search the home server"
+        placeholderTextColor={colors.mutedForeground}
+        onChangeText={setQuery}
+      />
+      <Pressable
+        style={[ui.button, searching || busy ? ui.buttonDisabled : null]}
+        disabled={searching || busy}
+        accessibilityRole="button"
+        accessibilityLabel="Search"
+        onPress={onSearch}
+      >
+        <Text style={ui.buttonText}>{searching ? 'Searching...' : 'Search'}</Text>
+      </Pressable>
+      <Pressable
+        style={[ui.button, searching || busy || !!pullingId ? ui.buttonDisabled : null]}
+        disabled={searching || busy || !!pullingId}
+        accessibilityRole="button"
+        accessibilityLabel="Download random song"
+        onPress={() => void onRandom()}
+      >
+        <Text style={ui.buttonText}>Download random song</Text>
+      </Pressable>
+      {folderPath ? (
+        <Pressable onPress={showParentFolder}>
+          <Text style={ui.link}>Back · {folderPath}</Text>
+        </Pressable>
+      ) : null}
+      <FlatList
+        style={ui.grow}
+        data={results}
+        keyExtractor={(item) => item.trackId}
+        ListHeaderComponent={
+          <View>
+            {folders.map((folder) => (
+              <View key={folder.path} style={ui.track}>
+                <Pressable style={ui.trackText} onPress={() => openFolder(folder.path)}>
+                  <Text style={ui.trackTitle}>{folder.name}</Text>
+                  <Text style={ui.label}>{folder.trackCount} tracks</Text>
+                </Pressable>
+                <Pressable onPress={() => onDownloadFolder(folder)}>
+                  <Text style={ui.link}>Download</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        }
+        renderItem={({ item }) => (
+          <View style={ui.track}>
+            <Pressable style={ui.trackText} onPress={() => void onPull(item)}>
+              <View style={ui.row}>
+                {pullingId === item.trackId ? <ActivityIndicator color={colors.teal} /> : null}
+                <View style={ui.trackText}>
+                  <Text style={ui.trackTitle}>{item.title}</Text>
+                  <Text style={ui.label}>
+                    {item.artist}
+                    {item.folder ? ` · ${item.folder}` : ''}
+                    {item.ts ? ` · ${new Date(item.ts).toLocaleString()}` : ''}
+                  </Text>
+                </View>
+              </View>
+            </Pressable>
+            <Pressable onPress={() => void addToMix(item.trackId)}>
+              <Text style={ui.link}>Add</Text>
+            </Pressable>
+          </View>
+        )}
+        ListFooterComponent={
+          nextCursor !== null ? (
+            <Pressable style={ui.button} onPress={loadMore}>
+              <Text style={ui.buttonText}>Load more</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
+    </View>
+  )
+}

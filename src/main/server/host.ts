@@ -16,7 +16,8 @@ import { DeviceStore } from './deviceStore'
 import { advertise, stopAdvertise } from './discovery'
 import { getServerJob, startServerJob, stopServerJobs } from './jobs'
 import { resolveMediaUrl } from './resolveUrl'
-import { getTunnelState, startTunnel, stopTunnel } from './tunnel'
+import { homeLanUrls } from '../../shared/homeLan'
+import { getTailscaleState, startTailscale, stopTailscale } from './tailscale'
 
 let running: RunningSyncServer | null = null
 let devices: DeviceStore | null = null
@@ -105,13 +106,15 @@ export async function startSyncHost(): Promise<void> {
           if (!win.isDestroyed()) win.webContents.send(IPC.PHONE_REPORT, report)
         }
         return report
-      }
+      },
+      getEndpoints: () => ({
+        lan: running ? lanUrls(running.port) : [],
+        remote: getTailscaleState().url
+      })
     })
     lastError = null
     advertise(running.port)
-    if (settings.tunnelEnabled) {
-      startTunnel(running.port, settings.tunnelToken, settings.tunnelHostname)
-    }
+    startTailscale(running.port)
   } catch (error) {
     lastError = error instanceof Error ? error.message : 'The server did not start.'
     running = null
@@ -120,7 +123,7 @@ export async function startSyncHost(): Promise<void> {
 
 export async function stopSyncHost(): Promise<void> {
   stopServerJobs()
-  stopTunnel()
+  await stopTailscale()
   stopAdvertise()
   const current = running
   running = null
@@ -130,15 +133,14 @@ export async function stopSyncHost(): Promise<void> {
 
 export function getServerStatus(): ServerStatus {
   const settings = loadSettings()
-  const tunnel = getTunnelState()
+  const tailscale = getTailscaleState()
   const port = running?.port ?? settings.serverPort
   return {
     running: running !== null,
     port,
-    lanUrls: running ? lanUrls(port) : [],
-    tunnelUrl: settings.tunnelEnabled ? tunnel.url : null,
-    tunnelError: settings.tunnelEnabled ? tunnel.error : null,
-    tunnelBroken: settings.tunnelEnabled && tunnel.broken,
+    lanUrls: running ? homeLanUrls(lanUrls(port)) : [],
+    tailscaleUrl: running ? tailscale.url : null,
+    tailscaleError: running ? tailscale.error : null,
     error: lastError,
     devices: deviceStore().list()
   }
@@ -146,14 +148,12 @@ export function getServerStatus(): ServerStatus {
 
 export async function issuePairing(): Promise<PairingTicket | { error: string }> {
   if (!running) return { error: 'The server is not running.' }
-  const settings = loadSettings()
   const issued = deviceStore().issueCode()
-  const lan = lanUrls(running.port)
-  const tunnel = settings.tunnelEnabled ? getTunnelState().url : null
+  const lan = homeLanUrls(lanUrls(running.port))
   const payload: PairingPayload = {
     v: 1,
     lan: lan[0] ?? null,
-    tunnel,
+    tunnel: getTailscaleState().url,
     port: running.port,
     code: issued.code
   }
@@ -161,11 +161,8 @@ export async function issuePairing(): Promise<PairingTicket | { error: string }>
   return { code: issued.code, expiresAt: issued.expiresAt, payload, qrDataUrl }
 }
 
-export function restartCurrentTunnel(): ServerStatus {
-  const settings = loadSettings()
-  if (running && settings.tunnelEnabled) {
-    startTunnel(running.port, settings.tunnelToken, settings.tunnelHostname)
-  }
+export function retryTailscaleServe(): ServerStatus {
+  if (running) startTailscale(running.port)
   return getServerStatus()
 }
 

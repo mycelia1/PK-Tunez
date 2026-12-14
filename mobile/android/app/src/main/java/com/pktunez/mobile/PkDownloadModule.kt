@@ -171,6 +171,17 @@ class PkDownloadModule(private val reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
+  fun beginBackgroundWork(promise: Promise) {
+    promise.resolve(DownloadWork.begin(reactContext))
+  }
+
+  @ReactMethod
+  fun endBackgroundWork(promise: Promise) {
+    DownloadWork.end(reactContext)
+    promise.resolve(true)
+  }
+
+  @ReactMethod
   fun downloadAudio(url: String, outputDir: String, playlist: Boolean, promise: Promise) {
     pool.execute {
       try {

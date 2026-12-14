@@ -174,7 +174,11 @@ test('the sync server pairs, stores an upload, skips a duplicate, and serves a b
         sizeBytes: stamped.stamp.sizeBytes,
         mtimeMs: stamped.stamp.mtimeMs
       }
-    }
+    },
+    getEndpoints: () => ({
+      lan: ['http://192.168.1.20:47321', 'http://100.70.1.1:47321'],
+      remote: 'https://desktop.tailnet.ts.net'
+    })
   })
 
   const base = `http://127.0.0.1:${server.port}`
@@ -190,12 +194,23 @@ test('the sync server pairs, stores an upload, skips a duplicate, and serves a b
       body: JSON.stringify({ code, name: 'Pixel' })
     })
     assert.equal(paired.status, 200)
-    const token = ((await paired.json()) as { token: string }).token
+    const pairBody = (await paired.json()) as { token: string; lan: string[]; remote: string }
+    assert.deepEqual(pairBody.lan, ['http://192.168.1.20:47321'])
+    assert.equal(pairBody.remote, 'https://desktop.tailnet.ts.net')
+    const token = pairBody.token
 
     assert.equal(
       (await fetch(`${base}/api/v1/health`, { headers: { authorization: 'Bearer nope' } })).status,
       401
     )
+    const health = (await (await fetch(`${base}/api/v1/health`, { headers: auth(token) })).json()) as {
+      name: string
+      lan: string[]
+      remote: string
+    }
+    assert.equal(health.name, 'pk-tunez')
+    assert.deepEqual(health.lan, ['http://192.168.1.20:47321'])
+    assert.equal(health.remote, 'https://desktop.tailnet.ts.net')
 
     const bytes = Buffer.from('cafe-audio-bytes-0123456789', 'utf8')
     const upload = async (trackId: string): Promise<{ duplicate: boolean; track: { title: string } }> => {

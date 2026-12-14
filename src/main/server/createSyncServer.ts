@@ -14,6 +14,7 @@ import type {
   ServerJobView,
   UploadResult
 } from '../../shared/serverProtocol'
+import { publishEndpoints, type PhoneEndpoints } from '../../shared/homeLan'
 import { DeviceStore } from './deviceStore'
 import { findDuplicate } from './dedupe'
 import { pickRandomTrack, queryLibrary, toLibraryTrack } from './libraryQuery'
@@ -59,6 +60,8 @@ export interface SyncServerContext {
   ) => { ok: true; mix: PhoneMix } | { ok: false; status: number; error: string }
   deleteMix?: (id: string) => PhoneMixLibrary
   savePhoneReport?: (text: string) => { fileName: string }
+  /** Wi-Fi addresses and the Tailscale address the phone should store. */
+  getEndpoints?: () => PhoneEndpoints
 }
 
 export interface RunningSyncServer {
@@ -369,7 +372,14 @@ async function route(
       sendJson(res, result.status, { error: result.error })
       return
     }
-    sendJson(res, 200, { token: result.token, deviceId: result.deviceId, name: result.name })
+    const endpoints = publishEndpoints(ctx.getEndpoints?.() ?? { lan: [], remote: null })
+    sendJson(res, 200, {
+      token: result.token,
+      deviceId: result.deviceId,
+      name: result.name,
+      lan: endpoints.lan,
+      remote: endpoints.remote
+    })
     return
   }
 
@@ -380,7 +390,15 @@ async function route(
 
   if (method === 'GET' && path === '/api/v1/health') {
     const tracks = ctx.getHistory().filter((entry) => entry.filePath && !entry.missing).length
-    const body: HealthResponse = { ok: true, name: 'pk-tunez', version: ctx.version, tracks }
+    const endpoints = publishEndpoints(ctx.getEndpoints?.() ?? { lan: [], remote: null })
+    const body: HealthResponse = {
+      ok: true,
+      name: 'pk-tunez',
+      version: ctx.version,
+      tracks,
+      lan: endpoints.lan,
+      remote: endpoints.remote
+    }
     sendJson(res, 200, body)
     return
   }
