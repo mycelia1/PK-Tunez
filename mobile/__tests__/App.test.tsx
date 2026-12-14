@@ -20,7 +20,7 @@ jest.mock('react-native-safe-area-context', () => {
 
 jest.mock('../src/engine', () => ({
   downloadToPhone: jest.fn(async () => []),
-  pairWithServer: jest.fn(async () => 'token'),
+  pairWithServer: jest.fn(async () => ({ token: 'token', lan: [], remote: '' })),
   pullFromServer: jest.fn(async () => {
     throw new Error('not used')
   }),

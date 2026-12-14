@@ -11,6 +11,7 @@ import type {
 import { classifyYouTubeUrl, detectSource } from '../../src/shared/sources'
 import { uploadHeaders, type UploadMeta } from '../../src/shared/uploadHeaders'
 import type { PhoneTrack } from '../../src/shared/syncQueue'
+import { readEndpointFields } from '../../src/shared/phoneRoute'
 import { pkNative } from './native'
 
 export interface PhoneSession {
@@ -31,14 +32,20 @@ async function readJson<T>(response: Response): Promise<T> {
   return JSON.parse(text) as T
 }
 
-export async function pairWithServer(serverUrl: string, code: string, name: string): Promise<string> {
+export async function pairWithServer(
+  serverUrl: string,
+  code: string,
+  name: string
+): Promise<{ token: string; lan: string[]; remote: string }> {
   const response = await fetch(`${serverUrl.replace(/\/$/, '')}/api/v1/pair`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ code, name })
   })
-  const body = await readJson<{ token: string }>(response)
-  return body.token
+  const body = await readJson<{ token?: string }>(response)
+  if (!body.token) throw new Error('Pairing did not return a token.')
+  const endpoints = readEndpointFields(body)
+  return { token: body.token, lan: endpoints.lan, remote: endpoints.remote }
 }
 
 export async function fetchLibrary(

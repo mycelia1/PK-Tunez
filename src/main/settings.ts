@@ -31,10 +31,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   youtubePlayerClient: '',
   logsEnabled: false,
   serverEnabled: true,
-  serverPort: 47321,
-  tunnelEnabled: false,
-  tunnelToken: '',
-  tunnelHostname: ''
+  serverPort: 47321
+}
+
+function omitTunnelFields(value: object): void {
+  const record = value as Record<string, unknown>
+  delete record.tunnelEnabled
+  delete record.tunnelToken
+  delete record.tunnelHostname
 }
 
 function clampPort(value: unknown): number {
@@ -68,17 +72,27 @@ export function loadSettings(): AppSettings {
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<AppSettings> & {
       youtubeCookiesHintShown?: boolean
+      tunnelEnabled?: unknown
+      tunnelToken?: unknown
+      tunnelHostname?: unknown
     }
     delete parsed.youtubeCookiesHintShown
+    const hadTunnel =
+      Object.prototype.hasOwnProperty.call(parsed, 'tunnelEnabled') ||
+      Object.prototype.hasOwnProperty.call(parsed, 'tunnelToken') ||
+      Object.prototype.hasOwnProperty.call(parsed, 'tunnelHostname')
+    omitTunnelFields(parsed)
     const hadTutorialFlag = Object.prototype.hasOwnProperty.call(parsed, 'tutorialCompleted')
     const merged = { ...DEFAULT_SETTINGS, ...parsed }
     merged.theme = normalizeTheme(merged.theme)
     merged.serverPort = clampPort(merged.serverPort)
     merged.serverEnabled = merged.serverEnabled !== false
-    merged.tunnelEnabled = merged.tunnelEnabled === true
     // Existing installs from before the tutorial feature should not be forced through it.
     if (!hadTutorialFlag) {
       merged.tutorialCompleted = true
+    }
+    if (hadTunnel) {
+      writeFileSync(path, JSON.stringify(merged, null, 2), 'utf8')
     }
     return merged
   } catch {
@@ -93,7 +107,7 @@ export function saveSettings(partial: Partial<AppSettings>): AppSettings {
   next.theme = normalizeTheme(next.theme)
   next.serverPort = clampPort(next.serverPort)
   next.serverEnabled = next.serverEnabled !== false
-  next.tunnelEnabled = next.tunnelEnabled === true
+  omitTunnelFields(next)
   ensureDir(next.downloadDir)
   ensureDir(join(next.archivePath, '..'))
   writeFileSync(settingsPath(), JSON.stringify(next, null, 2), 'utf8')

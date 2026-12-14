@@ -70,10 +70,7 @@ const defaultSettings: AppSettings = {
   youtubePlayerClient: '',
   logsEnabled: false,
   serverEnabled: true,
-  serverPort: 47321,
-  tunnelEnabled: false,
-  tunnelToken: '',
-  tunnelHostname: ''
+  serverPort: 47321
 }
 
 export default function App(): JSX.Element {

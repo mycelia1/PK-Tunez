@@ -31,11 +31,23 @@ import { refreshPhoneTracks, watchPhoneLibrary } from './libraryFiles'
 import { pkNative } from './native'
 import { readPhoneName } from './phoneName'
 import { openTab } from './navigation/ref'
+import { homeLanUrls } from '../../src/shared/homeLan'
+import {
+  endpointsAfterPair,
+  LAN_PROBE_MS,
+  probeLan,
+  resolveRoute,
+  type StoredRoute
+} from '../../src/shared/phoneRoute'
 
 export interface SavedState {
   autoSync: boolean
   saveDebugReports: boolean
   serverUrl: string
+  /** Private Wi-Fi addresses learned from the home server. */
+  lan: string[]
+  /** Tailscale HTTPS address learned from the home server. */
+  remote: string
   token: string
   tracks: PhoneTrack[]
 }
@@ -44,12 +56,14 @@ const EMPTY: SavedState = {
   autoSync: true,
   saveDebugReports: false,
   serverUrl: '',
+  lan: [],
+  remote: '',
   token: '',
   tracks: []
 }
 
-function sessionOf(state: SavedState) {
-  return { serverUrl: state.serverUrl, token: state.token, autoSync: state.autoSync }
+function canReach(state: SavedState): boolean {
+  return Boolean(state.token.trim() && (state.serverUrl.trim() || state.remote.trim() || state.lan.length > 0))
 }
 
 const DOWNLOAD_LEAVE_WARNING =
@@ -139,6 +153,9 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const [mixDrag, setMixDrag] = useState(false)
   const [busy, setBusy] = useState(false)
   const stateRef = useRef(state)
+  const routeRef = useRef<StoredRoute | null>(null)
+  const probeGen = useRef(0)
+  const probeFlight = useRef<Promise<StoredRoute | null> | null>(null)
   const urlRef = useRef(url)
   const codeRef = useRef(code)
   const queryRef = useRef(query)
@@ -169,6 +186,62 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     if (!native) return
     await native.writeText('library.json', JSON.stringify(next))
   }, [])
+
+  const resolveSession = useCallback(
+    async (state: SavedState): Promise<{ serverUrl: string; token: string; autoSync: boolean }> => {
+      const finish = (base: string) => ({
+        serverUrl: base,
+        token: state.token,
+        autoSync: state.autoSync
+      })
+      if (!state.token.trim()) return finish(state.serverUrl.trim())
+      if (routeRef.current) {
+        const skipped = resolveRoute({
+          cached: routeRef.current,
+          allowProbe: false,
+          winner: null,
+          remote: state.remote,
+          typed: state.serverUrl
+        })
+        return finish(skipped.route?.base ?? '')
+      }
+      if (!probeFlight.current) {
+        const gen = probeGen.current
+        const flight = (async () => {
+          const candidates = homeLanUrls(state.lan.length > 0 ? state.lan : state.serverUrl ? [state.serverUrl] : [])
+          const probed = await probeLan({
+            urls: candidates,
+            token: state.token,
+            timeoutMs: LAN_PROBE_MS,
+            fetchImpl: (url, init) => fetch(url, init)
+          })
+          const decided = resolveRoute({
+            cached: null,
+            allowProbe: true,
+            winner: probed.winner,
+            remote: probed.remote || state.remote,
+            typed: state.serverUrl
+          })
+          if (probed.winner) {
+            const nextLan = probed.lan.length > 0 ? probed.lan : stateRef.current.lan
+            const nextRemote = probed.remote || stateRef.current.remote
+            const changed =
+              nextLan.join('\n') !== stateRef.current.lan.join('\n') || nextRemote !== stateRef.current.remote
+            if (changed) await persist({ ...stateRef.current, lan: nextLan, remote: nextRemote })
+          }
+          if (probeGen.current === gen) routeRef.current = decided.route
+          return decided.route
+        })()
+        probeFlight.current = flight
+        void flight.finally(() => {
+          if (probeFlight.current === flight) probeFlight.current = null
+        })
+      }
+      const route = await probeFlight.current
+      return finish(route?.base ?? '')
+    },
+    [persist]
+  )
 
   const refreshLibrary = useCallback(async () => {
     if (!pkNative()?.relocateTracks) return
@@ -211,14 +284,14 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       return error instanceof Error ? error.message : 'Could not save the report.'
     }
     const current = stateRef.current
-    if (!current.token.trim() || !current.serverUrl.trim()) return 'Saved the report on this phone.'
+    if (!canReach(current)) return 'Saved the report on this phone.'
     try {
-      await sendPhoneReport(sessionOf(current), text)
+      await sendPhoneReport(await resolveSession(current), text)
       return 'Saved the report on this phone and on the home server.'
     } catch {
       return 'Saved the report on this phone. The home server did not receive it.'
     }
-  }, [])
+  }, [resolveSession])
 
   const run = useCallback(
     async (target: string, current: SavedState) => {
@@ -238,7 +311,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         const serviceWarning = !held && native?.beginBackgroundWork ? DOWNLOAD_LEAVE_WARNING : null
         const note = warning ?? serviceWarning
         if (note) setMessage(`Downloading...\n${note}`)
-        const added = await downloadToPhone(target, sessionOf(current))
+        const added = await downloadToPhone(target, await resolveSession(current))
         const tracks = [
           ...added,
           ...current.tracks.filter((track) => !added.some((item) => item.trackId === track.trackId))
@@ -266,12 +339,12 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         setBusy(false)
       }
     },
-    [persist, saveDebugReport]
+    [persist, resolveSession, saveDebugReport]
   )
 
   const onSyncAll = async () => {
     const current = stateRef.current
-    if (!current.token.trim() || !current.serverUrl.trim()) {
+    if (!canReach(current)) {
       setMessage('Pair this phone with the home server first.')
       return
     }
@@ -289,7 +362,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         async (track) => {
           index += 1
           setMessage(`Syncing ${index} of ${pending.length}: ${track.title}`)
-          await uploadTrack(track, sessionOf(stateRef.current))
+          await uploadTrack(track, await resolveSession(stateRef.current))
         },
         async (tracks) => {
           await persist({ ...stateRef.current, tracks })
@@ -311,7 +384,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
 
   const reorderMix = async (mix: PhoneMix, trackIds: string[]) => {
     try {
-      const saved = await saveServerMix(sessionOf(stateRef.current), mix.id, trackIds)
+      const saved = await saveServerMix(await resolveSession(stateRef.current), mix.id, trackIds)
       setMixes((current) =>
         current
           ? { ...current, mixes: current.mixes.map((item) => (item.id === saved.id ? saved : item)) }
@@ -327,7 +400,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     setSearching(true)
     setMessage(options.q ? 'Searching...' : 'Loading the home library...')
     try {
-      const page = await fetchLibrary(sessionOf(stateRef.current), {
+      const page = await fetchLibrary(await resolveSession(stateRef.current), {
         q: options.q,
         dir: options.dir,
         cursor: options.cursor,
@@ -342,7 +415,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     } finally {
       setSearching(false)
     }
-  }, [])
+  }, [resolveSession])
 
   useEffect(() => {
     const take = async (raw: string | null | undefined) => {
@@ -358,7 +431,9 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         const raw = await native.readText('library.json')
         if (raw) {
           try {
-            const saved = { ...EMPTY, ...(JSON.parse(raw) as SavedState) }
+            const saved = { ...EMPTY, ...(JSON.parse(raw) as Partial<SavedState>) }
+            if (!Array.isArray(saved.lan)) saved.lan = []
+            if (typeof saved.remote !== 'string') saved.remote = ''
             stateRef.current = saved
             setState(saved)
           } catch {
@@ -376,6 +451,9 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     })
     const appSub = AppState.addEventListener('change', (next) => {
       if (next !== 'active') return
+      probeGen.current += 1
+      routeRef.current = null
+      probeFlight.current = null
       void refreshLibrary()
       void pkNative()?.consumeShare().then((raw) => take(raw))
     })
@@ -390,11 +468,11 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   }, [refreshLibrary, run])
 
   const refreshMixes = useCallback(async () => {
-    const library = await fetchMixes(sessionOf(stateRef.current))
+    const library = await fetchMixes(await resolveSession(stateRef.current))
     setMixes(library)
     setOpenMixId((current) => current || library.activeMixId)
     return library
-  }, [])
+  }, [resolveSession])
 
   const onDownload = () => {
     void run(urlRef.current, stateRef.current)
@@ -404,8 +482,12 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     setBusy(true)
     try {
       const phoneName = await readPhoneName()
-      const token = await pairWithServer(stateRef.current.serverUrl, codeRef.current.trim(), phoneName)
-      await persist({ ...stateRef.current, token })
+      const paired = await pairWithServer(stateRef.current.serverUrl, codeRef.current.trim(), phoneName)
+      const endpoints = endpointsAfterPair(stateRef.current.serverUrl, paired)
+      probeGen.current += 1
+      routeRef.current = null
+      probeFlight.current = null
+      await persist({ ...stateRef.current, token: paired.token, lan: endpoints.lan, remote: endpoints.remote })
       setMessage('This phone is paired.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Pairing failed.')
@@ -424,7 +506,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     setPullingId(track.trackId)
     setMessage(`Saving ${track.title}...`)
     try {
-      const saved = await pullFromServer(track, sessionOf(stateRef.current))
+      const saved = await pullFromServer(track, await resolveSession(stateRef.current))
       const tracks = [saved, ...stateRef.current.tracks.filter((item) => item.trackId !== saved.trackId)]
       await persist({ ...stateRef.current, tracks })
       setMessage(`Saved ${saved.title} from the home server.`)
@@ -440,7 +522,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     setSearching(true)
     setMessage('Choosing a song...')
     try {
-      const track = await randomServerTrack(sessionOf(stateRef.current))
+      const track = await randomServerTrack(await resolveSession(stateRef.current))
       setSearching(false)
       await onPull(track)
     } catch (error) {
@@ -464,7 +546,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
                 const tracks: LibraryTrack[] = []
                 let cursor = 0
                 for (;;) {
-                  const page = await fetchLibrary(sessionOf(stateRef.current), {
+                  const page = await fetchLibrary(await resolveSession(stateRef.current), {
                     dir: folder.path,
                     deep: true,
                     cursor,
@@ -478,7 +560,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
                 for (const track of tracks) {
                   savedCount += 1
                   setMessage(`Saving ${savedCount} of ${tracks.length}...`)
-                  const saved = await pullFromServer(track, sessionOf(stateRef.current))
+                  const saved = await pullFromServer(track, await resolveSession(stateRef.current))
                   stateRef.current = {
                     ...stateRef.current,
                     tracks: [
@@ -514,7 +596,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       return
     }
     try {
-      const saved = await saveServerMix(sessionOf(stateRef.current), openMix.id, [
+      const saved = await saveServerMix(await resolveSession(stateRef.current), openMix.id, [
         ...openMix.tracks.map((track) => track.trackId),
         trackId
       ])
@@ -531,7 +613,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
 
   const removeFromMix = async (mix: PhoneMix, trackId: string) => {
     const saved = await saveServerMix(
-      sessionOf(stateRef.current),
+      await resolveSession(stateRef.current),
       mix.id,
       mix.tracks.filter((track) => track.trackId !== trackId).map((track) => track.trackId)
     )
@@ -543,7 +625,8 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   }
 
   const createMix = () => {
-    void createServerMix(sessionOf(stateRef.current), mixNameRef.current || 'My Mix')
+    void resolveSession(stateRef.current)
+      .then((session) => createServerMix(session, mixNameRef.current || 'My Mix'))
       .then((library: PhoneMixLibrary) => {
         setMixes(library)
         setOpenMixId(library.activeMixId)
@@ -555,7 +638,9 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   }
 
   const deleteMix = (id: string) => {
-    void deleteServerMix(sessionOf(stateRef.current), id).then(setMixes)
+    void resolveSession(stateRef.current)
+      .then((session) => deleteServerMix(session, id))
+      .then(setMixes)
     setOpenMixId('')
   }
 

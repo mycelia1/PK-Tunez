@@ -58,12 +58,6 @@ export interface AppSettings {
   serverEnabled: boolean
   /** TCP port for the home server. */
   serverPort: number
-  /** Open a cloudflared tunnel so a phone can connect away from home. */
-  tunnelEnabled: boolean
-  /** Cloudflare named-tunnel token. Empty creates a temporary trycloudflare.com address. */
-  tunnelToken: string
-  /** Public host name for a named tunnel, for example home.example.com. */
-  tunnelHostname: string
 }
 
 /** Where a library track came from. Absent on entries written before this field existed. */
@@ -296,7 +290,7 @@ export interface ScdlApi {
   cleanupFilenames: (apply: boolean) => Promise<FilenameCleanupResult>
   getServerStatus: () => Promise<ServerStatus>
   createPairing: () => Promise<PairingTicket | { error: string }>
-  restartTunnel: () => Promise<ServerStatus>
+  retryTailscale: () => Promise<ServerStatus>
   revokeDevice: (id: string) => Promise<ServerStatus>
   onEvent: (callback: (event: ScdlEvent) => void) => () => void
   onPhoneReport: (callback: (report: PhoneReport) => void) => () => void

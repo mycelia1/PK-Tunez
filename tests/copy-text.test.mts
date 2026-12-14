@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { copyText } from '../src/renderer/src/utils/copyText.ts'
 
-const publicLink = 'https://example.trycloudflare.com'
+const publicLink = 'https://desktop.tailnet.ts.net'
 
 test('a working clipboard returns copied and receives the URL', async () => {
   let received = ''

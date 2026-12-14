@@ -10,7 +10,7 @@ import { cleanupYouTubeFilenames } from './filenameCleanup'
 import {
   getServerStatus,
   issuePairing,
-  restartCurrentTunnel,
+  retryTailscaleServe,
   revokePairedDevice,
   startSyncHost
 } from './server/host'
@@ -64,9 +64,6 @@ export function registerIpcHandlers(): void {
     const serverChanged =
       before.serverEnabled !== next.serverEnabled ||
       before.serverPort !== next.serverPort ||
-      before.tunnelEnabled !== next.tunnelEnabled ||
-      before.tunnelToken !== next.tunnelToken ||
-      before.tunnelHostname !== next.tunnelHostname ||
       before.downloadDir !== next.downloadDir ||
       before.archivePath !== next.archivePath
     if (serverChanged) await startSyncHost()
@@ -182,7 +179,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.CREATE_PAIRING, () => issuePairing())
 
-  ipcMain.handle(IPC.RESTART_TUNNEL, () => restartCurrentTunnel())
+  ipcMain.handle(IPC.RETRY_TAILSCALE, () => retryTailscaleServe())
 
   ipcMain.handle(IPC.REVOKE_DEVICE, (_event, id: string) => revokePairedDevice(id))
 
