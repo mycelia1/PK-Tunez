@@ -15,10 +15,7 @@ export interface ProbeHit {
   remote: string
 }
 
-export interface ProbeFetchInit {
-  headers: Record<string, string>
-  signal: AbortSignal
-}
+export type ProbeFetchInit = RequestInit & { headers: Record<string, string> }
 
 export type ProbeFetch = (url: string, init: ProbeFetchInit) => Promise<{ ok: boolean; json: () => Promise<unknown> }>
 
@@ -124,7 +121,7 @@ async function readHealth(
 ): Promise<{ lan: string[]; remote: string } | null> {
   const response = await fetchImpl(`${strip(url)}/api/v1/health`, {
     headers: { authorization: `Bearer ${token}` },
-    signal
+    signal: signal as NonNullable<RequestInit['signal']>
   })
   if (!response.ok) return null
   const body = await response.json()
