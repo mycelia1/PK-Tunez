@@ -158,7 +158,7 @@ export function MixBuilder({ mixVersion, onStatus, onMixUpdated }: MixBuilderPro
       onStatus('No tracks were copied — files may be missing on disk.', 'error')
       return
     }
-    let message = `Mix exported! ${result.copied} track(s) copied in mix order (01, 02, …) to: ${result.exportDir}`
+    let message = `Mix exported! ${result.copied} track(s) copied in mix order (01, 02, …) to: ${result.exportDir}. The tracklist text file is in that folder.`
     if (result.skipped > 0) {
       message += ` (${result.skipped} skipped — missing on disk)`
     }

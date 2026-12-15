@@ -14,6 +14,7 @@ import {
   setActiveMix,
   upsertMix
 } from './mixes'
+import { formatMixTracklist, mixTracklistFileName } from '../shared/mixExport'
 import type { MixExportResult, MixLibrary, MixState } from '../shared/types'
 
 let lastM3uPath: string | null = null
@@ -160,6 +161,7 @@ export function exportMixCopy(mixId?: string): MixExportResult {
   let skipped = 0
   let exportIndex = 0
   const skippedTitles: string[] = []
+  const listed: Array<{ trackId: string; title: string; artist: string }> = []
 
   for (const track of mix.tracks) {
     const resolved = resolveMixTrackPath(track.filePath, track.trackId)
@@ -178,11 +180,20 @@ export function exportMixCopy(mixId?: string): MixExportResult {
     try {
       copyFileSync(resolved, dest)
       copied += 1
+      listed.push({ trackId: track.trackId, title: track.title, artist: track.artist })
     } catch {
       exportIndex -= 1
       skipped += 1
       skippedTitles.push(track.title)
     }
+  }
+
+  if (listed.length > 0) {
+    writeFileSync(
+      join(exportDir, mixTracklistFileName(mix.name)),
+      formatMixTracklist({ id: mix.id, name: mix.name, tracks: listed }, padWidth),
+      'utf8'
+    )
   }
 
   return { ok: true, copied, skipped, exportDir, skippedTitles }
