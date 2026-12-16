@@ -17,6 +17,7 @@ import type {
 import { publishEndpoints, type PhoneEndpoints } from '../../shared/homeLan'
 import { DeviceStore } from './deviceStore'
 import { findDuplicate } from './dedupe'
+import { readCoverJpeg } from './coverArt'
 import { pickRandomTrack, queryLibrary, toLibraryTrack } from './libraryQuery'
 import { parseByteRange } from './range'
 
@@ -404,9 +405,12 @@ async function route(
   }
 
   if (method === 'GET' && path === '/api/v1/library/random') {
-    const track = pickRandomTrack(ctx.getHistory(), ctx.downloadDir, existsSync)
+    const q = url.searchParams.get('q') ?? ''
+    const dir = url.searchParams.get('dir') ?? ''
+    const track = pickRandomTrack(ctx.getHistory(), ctx.downloadDir, existsSync, Math.random, { q, dir })
     if (!track) {
-      sendJson(res, 404, { error: 'The library is empty.' })
+      const scoped = q.trim() !== '' || dir.trim() !== ''
+      sendJson(res, 404, { error: scoped ? 'No tracks match.' : 'The library is empty.' })
       return
     }
     sendJson(res, 200, { track })
@@ -429,6 +433,32 @@ async function route(
 
   if (path === '/api/v1/mixes' || path.startsWith('/api/v1/mixes/')) {
     await routeMixes(req, res, ctx, method, path)
+    return
+  }
+
+  const artMatch = path.match(/^\/api\/v1\/tracks\/([^/]+)\/art$/)
+  if (artMatch && (method === 'GET' || method === 'HEAD')) {
+    const trackId = decodeURIComponent(artMatch[1])
+    const entry = ctx.getHistory().find((item) => item.trackId === trackId && !item.missing)
+    if (!entry?.filePath || !existsSync(entry.filePath)) {
+      sendJson(res, 404, { error: 'Track not found.' })
+      return
+    }
+    const jpeg = readCoverJpeg(entry.filePath)
+    if (!jpeg) {
+      sendJson(res, 404, { error: 'This track has no album art.' })
+      return
+    }
+    res.writeHead(200, {
+      'content-type': 'image/jpeg',
+      'content-length': jpeg.length,
+      'cache-control': 'private, max-age=3600'
+    })
+    if (method === 'HEAD') {
+      res.end()
+      return
+    }
+    res.end(jpeg)
     return
   }
 

@@ -1,13 +1,19 @@
+import { useCallback, useMemo, type ReactElement, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react-native'
-import { Pressable } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import { runOnJS } from 'react-native-reanimated'
 import {
   createBottomTabNavigator,
   type BottomTabBarButtonProps,
-  type BottomTabHeaderProps
+  type BottomTabHeaderProps,
+  type BottomTabNavigationProp
 } from '@react-navigation/bottom-tabs'
-import { DrawerActions } from '@react-navigation/native'
+import { DrawerActions, useNavigation } from '@react-navigation/native'
 import { Download, Library, ListMusic, Smartphone } from 'lucide-react-native'
+import { usePhoneSession } from '../usePhoneSession'
 import { AppHeader } from './AppHeader'
+import { nextTab, TAB_SWIPE_EDGE_PX, type TabName } from './tabSwipe'
 import type { TabParamList } from './types'
 import { GetScreen } from '../screens/GetScreen'
 import { LibraryScreen } from '../screens/LibraryScreen'
@@ -36,9 +42,46 @@ const PhoneIcon = tabIcon(Smartphone)
 const LibraryIcon = tabIcon(Library)
 const MixIcon = tabIcon(ListMusic)
 
+function TabSwipe({ name, children }: { name: TabName; children: ReactNode }) {
+  const navigation = useNavigation<BottomTabNavigationProp<TabParamList>>()
+  const { mixDrag } = usePhoneSession()
+  const finish = useCallback(
+    (translationX: number, absoluteX: number, velocityX: number) => {
+      const next = nextTab(name, translationX, absoluteX - translationX, velocityX)
+      if (next) navigation.navigate(next)
+    },
+    [name, navigation]
+  )
+  const gesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(!mixDrag)
+        .activeOffsetX([-36, 36])
+        .failOffsetY([-18, 18])
+        .onTouchesDown((event, state) => {
+          const touch = event.allTouches[0]
+          if (touch && touch.absoluteX < TAB_SWIPE_EDGE_PX) state.fail()
+        })
+        .onEnd((event) => {
+          runOnJS(finish)(event.translationX, event.absoluteX, event.velocityX)
+        }),
+    [finish, mixDrag]
+  )
+  return (
+    <GestureDetector gesture={gesture}>
+      <View style={styles.swipe}>{children}</View>
+    </GestureDetector>
+  )
+}
+
+function swipeLayout({ route, children }: { route: { name: TabName }; children: ReactElement }) {
+  return <TabSwipe name={route.name}>{children}</TabSwipe>
+}
+
 export function MainTabs() {
   return (
     <Tab.Navigator
+      backBehavior="none"
       screenOptions={{
         header: TabsHeader,
         sceneStyle: { backgroundColor: 'transparent' },
@@ -60,6 +103,7 @@ export function MainTabs() {
       <Tab.Screen
         name="Get"
         component={GetScreen}
+        layout={swipeLayout}
         options={{
           tabBarAccessibilityLabel: 'Get',
           tabBarIcon: GetIcon
@@ -68,6 +112,7 @@ export function MainTabs() {
       <Tab.Screen
         name="Phone"
         component={PhoneScreen}
+        layout={swipeLayout}
         options={{
           tabBarAccessibilityLabel: 'Phone',
           tabBarIcon: PhoneIcon
@@ -76,6 +121,7 @@ export function MainTabs() {
       <Tab.Screen
         name="Library"
         component={LibraryScreen}
+        layout={swipeLayout}
         options={{
           tabBarAccessibilityLabel: 'Library',
           tabBarIcon: LibraryIcon
@@ -84,6 +130,7 @@ export function MainTabs() {
       <Tab.Screen
         name="Mix"
         component={MixScreen}
+        layout={swipeLayout}
         options={{
           tabBarAccessibilityLabel: 'Mix',
           tabBarIcon: MixIcon
@@ -92,3 +139,7 @@ export function MainTabs() {
     </Tab.Navigator>
   )
 }
+
+const styles = StyleSheet.create({
+  swipe: { flex: 1 }
+})

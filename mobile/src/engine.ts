@@ -65,10 +65,20 @@ export async function fetchLibrary(
   return readJson<LibraryPage>(response)
 }
 
-export async function randomServerTrack(session: PhoneSession): Promise<LibraryTrack> {
-  const response = await fetch(`${session.serverUrl.replace(/\/$/, '')}/api/v1/library/random`, {
-    headers: { authorization: `Bearer ${session.token}` }
-  })
+export async function randomServerTrack(
+  session: PhoneSession,
+  options?: { q?: string; dir?: string }
+): Promise<LibraryTrack> {
+  const params = new URLSearchParams()
+  if (options?.q) params.set('q', options.q)
+  if (options?.dir) params.set('dir', options.dir)
+  const query = params.toString()
+  const response = await fetch(
+    `${session.serverUrl.replace(/\/$/, '')}/api/v1/library/random${query ? `?${query}` : ''}`,
+    {
+      headers: { authorization: `Bearer ${session.token}` }
+    }
+  )
   const body = await readJson<{ track: LibraryTrack }>(response)
   return body.track
 }

@@ -1,6 +1,7 @@
 import Foundation
 import React
 import UIKit
+import UserNotifications
 
 @objc(PkDownload)
 class PkDownload: NSObject, UIDocumentInteractionControllerDelegate {
@@ -197,6 +198,42 @@ class PkDownload: NSObject, UIDocumentInteractionControllerDelegate {
         return
       }
       resolve(true)
+    }
+  }
+
+  @objc func notifyReady(
+    _ title: String,
+    body: String,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    let center = UNUserNotificationCenter.current()
+    center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+      if let error {
+        DispatchQueue.main.async {
+          reject("notify_failed", error.localizedDescription, error)
+        }
+        return
+      }
+      if !granted {
+        DispatchQueue.main.async { resolve(false) }
+        return
+      }
+      let content = UNMutableNotificationContent()
+      content.title = title
+      content.body = body
+      content.sound = .default
+      let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+      let request = UNNotificationRequest(identifier: "pk-ready", content: content, trigger: trigger)
+      center.add(request) { addError in
+        DispatchQueue.main.async {
+          if let addError {
+            reject("notify_failed", addError.localizedDescription, addError)
+            return
+          }
+          resolve(true)
+        }
+      }
     }
   }
 }

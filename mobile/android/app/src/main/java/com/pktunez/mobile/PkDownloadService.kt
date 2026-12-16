@@ -158,3 +158,43 @@ internal object DownloadWork {
     }
   }
 }
+
+/** One local notice after a download finishes. A different id keeps the progress notice intact. */
+internal object ReadyNotice {
+  private const val CHANNEL_ID = "pk_ready"
+  const val NOTIFICATION_ID = 4102
+
+  fun show(context: Context, title: String, body: String): Boolean {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val channel = NotificationChannel(
+        CHANNEL_ID,
+        context.getString(R.string.ready_channel),
+        NotificationManager.IMPORTANCE_DEFAULT
+      )
+      manager.createNotificationChannel(channel)
+    }
+    val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.stat_sys_download_done)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setAutoCancel(true)
+      .setCategory(NotificationCompat.CATEGORY_STATUS)
+    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+    if (launch != null) {
+      val pending = PendingIntent.getActivity(
+        context,
+        1,
+        launch,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+      builder.setContentIntent(pending)
+    }
+    return try {
+      manager.notify(NOTIFICATION_ID, builder.build())
+      true
+    } catch (_: SecurityException) {
+      false
+    }
+  }
+}

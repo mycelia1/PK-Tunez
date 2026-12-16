@@ -1,0 +1,21 @@
+import { coverArtSource } from '../src/coverArt'
+
+test('album art comes from the home server', () => {
+  expect(coverArtSource('http://127.0.0.1:9/', 'tok', 'a b')).toEqual({
+    uri: 'http://127.0.0.1:9/api/v1/tracks/a%20b/art',
+    headers: { authorization: 'Bearer tok' }
+  })
+})
+
+test('a missing token or address has no image request', () => {
+  expect(coverArtSource('', 'tok', 'a')).toBeNull()
+  expect(coverArtSource('http://127.0.0.1:9', '', 'a')).toBeNull()
+  expect(coverArtSource('http://127.0.0.1:9', 'tok', '  ')).toBeNull()
+})
+
+test('the image address is not a video site', () => {
+  const source = coverArtSource('http://home.example:9', 'tok', 'track')
+  expect(source?.uri.startsWith('http://home.example:9/api/v1/tracks/')).toBe(true)
+  expect(source?.uri.includes('youtube')).toBe(false)
+  expect(source?.uri.includes('soundcloud')).toBe(false)
+})

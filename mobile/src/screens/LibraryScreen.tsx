@@ -1,6 +1,8 @@
 import { useCallback } from 'react'
-import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, BackHandler, FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
+import { CoverThumb } from '../CoverThumb'
+import { randomDownloadLabel } from '../libraryNav'
 import { usePhoneSession } from '../usePhoneSession'
 import { ui } from '../theme/ui'
 import { colors } from '../theme/tokens'
@@ -10,6 +12,7 @@ export function LibraryScreen() {
     query,
     setQuery,
     folderPath,
+    searchActive,
     results,
     folders,
     nextCursor,
@@ -25,6 +28,7 @@ export function LibraryScreen() {
     onDownloadFolder,
     showParentFolder,
     openFolder,
+    handleLibraryBack,
     addToMix
   } = usePhoneSession()
 
@@ -34,6 +38,15 @@ export function LibraryScreen() {
       void loadPage({ q: '', dir: folderPath, cursor: 0, append: false })
     }, [folderPath, loadPage, searchMode])
   )
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', handleLibraryBack)
+      return () => subscription.remove()
+    }, [handleLibraryBack])
+  )
+
+  const randomLabel = randomDownloadLabel({ folderPath, searchActive })
 
   return (
     <View style={ui.screen}>
@@ -57,10 +70,10 @@ export function LibraryScreen() {
         style={[ui.button, searching || busy || !!pullingId ? ui.buttonDisabled : null]}
         disabled={searching || busy || !!pullingId}
         accessibilityRole="button"
-        accessibilityLabel="Download random song"
+        accessibilityLabel={randomLabel}
         onPress={() => void onRandom()}
       >
-        <Text style={ui.buttonText}>Download random song</Text>
+        <Text style={ui.buttonText}>{randomLabel}</Text>
       </Pressable>
       {folderPath ? (
         <Pressable onPress={showParentFolder}>
@@ -88,6 +101,7 @@ export function LibraryScreen() {
         }
         renderItem={({ item }) => (
           <View style={ui.track}>
+            <CoverThumb trackId={item.trackId} />
             <Pressable style={ui.trackText} onPress={() => void onPull(item)}>
               <View style={ui.row}>
                 {pullingId === item.trackId ? <ActivityIndicator color={colors.teal} /> : null}

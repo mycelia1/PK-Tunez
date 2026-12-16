@@ -31,6 +31,7 @@ import { refreshPhoneTracks, watchPhoneLibrary } from './libraryFiles'
 import { pkNative } from './native'
 import { readPhoneName } from './phoneName'
 import { openTab } from './navigation/ref'
+import { notifyReadyToPlay } from './readyNotice'
 import { homeLanUrls } from '../../src/shared/homeLan'
 import {
   endpointsAfterPair,
@@ -90,6 +91,8 @@ function parentFolder(path: string): string {
 
 export interface PhoneSessionValue {
   state: SavedState
+  /** Home server address used for album art. Empty until a request resolves a route. */
+  homeBase: string
   url: string
   setUrl: (value: string) => void
   code: string
@@ -97,6 +100,7 @@ export interface PhoneSessionValue {
   query: string
   setQuery: (value: string) => void
   folderPath: string
+  searchActive: boolean
   results: LibraryTrack[]
   folders: LibraryFolder[]
   nextCursor: number | null
@@ -125,6 +129,7 @@ export interface PhoneSessionValue {
   onDownloadFolder: (folder: LibraryFolder) => void
   showParentFolder: () => void
   openFolder: (path: string) => void
+  handleLibraryBack: () => boolean
   loadMore: () => void
   addToMix: (trackId: string) => Promise<void>
   removeFromMix: (mix: PhoneMix, trackId: string) => Promise<void>
@@ -137,10 +142,12 @@ const PhoneSessionContext = createContext<PhoneSessionValue | null>(null)
 
 export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SavedState>(EMPTY)
+  const [homeBase, setHomeBase] = useState('')
   const [url, setUrl] = useState('')
   const [code, setCode] = useState('')
   const [query, setQuery] = useState('')
   const [folderPath, setFolderPath] = useState('')
+  const [searchActive, setSearchActive] = useState(false)
   const [results, setResults] = useState<LibraryTrack[]>([])
   const [folders, setFolders] = useState<LibraryFolder[]>([])
   const [nextCursor, setNextCursor] = useState<number | null>(null)
@@ -189,11 +196,14 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
 
   const resolveSession = useCallback(
     async (state: SavedState): Promise<{ serverUrl: string; token: string; autoSync: boolean }> => {
-      const finish = (base: string) => ({
-        serverUrl: base,
-        token: state.token,
-        autoSync: state.autoSync
-      })
+      const finish = (base: string) => {
+        setHomeBase((current) => (current === base ? current : base))
+        return {
+          serverUrl: base,
+          token: state.token,
+          autoSync: state.autoSync
+        }
+      }
       if (!state.token.trim()) return finish(state.serverUrl.trim())
       if (routeRef.current) {
         const skipped = resolveRoute({
@@ -320,6 +330,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         const green = added.filter((track) => track.syncState === 'synced').length
         setMessage(`Saved ${added.length} track(s). ${green} synced to the home server.`)
         openTab('Phone')
+        await notifyReadyToPlay(added.length, added.length === 1 ? added[0]?.title : '')
       } catch (error) {
         const text = error instanceof Error ? error.message : 'Download failed.'
         if (!stateRef.current.saveDebugReports) {
@@ -498,6 +509,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
 
   const onSearch = () => {
     searchMode.current = true
+    setSearchActive(true)
     setFolderPath('')
     void loadPage({ q: queryRef.current.trim(), dir: '', cursor: 0, append: false })
   }
@@ -511,6 +523,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       await persist({ ...stateRef.current, tracks })
       setMessage(`Saved ${saved.title} from the home server.`)
       openTab('Phone')
+      await notifyReadyToPlay(1, saved.title)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not save the track.')
     } finally {
@@ -522,7 +535,9 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     setSearching(true)
     setMessage('Choosing a song...')
     try {
-      const track = await randomServerTrack(await resolveSession(stateRef.current))
+      const dir = folderPathRef.current.trim()
+      const q = dir || !searchMode.current ? '' : queryRef.current.trim()
+      const track = await randomServerTrack(await resolveSession(stateRef.current), { q, dir })
       setSearching(false)
       await onPull(track)
     } catch (error) {
@@ -572,6 +587,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
                 await persist(stateRef.current)
                 setMessage(`Saved ${savedCount} tracks from ${folder.name}.`)
                 openTab('Phone')
+                await notifyReadyToPlay(savedCount, savedCount === 1 ? tracks[0]?.title : '')
               } catch (error) {
                 setMessage(error instanceof Error ? error.message : 'Could not save the folder.')
               } finally {
@@ -650,9 +666,24 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
 
   const openFolder = (path: string) => {
     searchMode.current = false
+    setSearchActive(false)
     setQuery('')
     setFolderPath(path)
   }
+
+  const handleLibraryBack = useCallback((): boolean => {
+    if (folderPathRef.current.trim()) {
+      setFolderPath(parentFolder(folderPathRef.current))
+      return true
+    }
+    if (!searchMode.current) return false
+    searchMode.current = false
+    setSearchActive(false)
+    setQuery('')
+    setFolderPath('')
+    void loadPage({ q: '', dir: '', cursor: 0, append: false })
+    return true
+  }, [loadPage])
 
   const loadMore = () => {
     const cursor = nextCursorRef.current
@@ -667,6 +698,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
 
   const value: PhoneSessionValue = {
     state,
+    homeBase,
     url,
     setUrl,
     code,
@@ -674,6 +706,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     query,
     setQuery,
     folderPath,
+    searchActive,
     results,
     folders,
     nextCursor,
@@ -702,6 +735,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     onDownloadFolder,
     showParentFolder,
     openFolder,
+    handleLibraryBack,
     loadMore,
     addToMix,
     removeFromMix,
