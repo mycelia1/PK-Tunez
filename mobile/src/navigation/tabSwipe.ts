@@ -20,3 +20,33 @@ export function nextTab(current: TabName, translationX: number, startX: number, 
   const nextIndex = movingLeft ? index + 1 : index - 1
   return TAB_ORDER[nextIndex] ?? null
 }
+
+export function isTabName(name: string): name is TabName {
+  return (TAB_ORDER as readonly string[]).includes(name)
+}
+
+/** Horizontal offset that parks this tab on the screen. */
+export function pagerOffset(index: number, width: number): number {
+  if (width <= 0 || index <= 0) return 0
+  return -index * width
+}
+
+/** Keeps a drag inside the first and last tab. */
+export function clampPagerOffset(offset: number, width: number, count: number): number {
+  if (width <= 0 || count <= 1) return 0
+  const min = -(count - 1) * width
+  return Math.min(0, Math.max(min, offset))
+}
+
+/** The tab and offset after the finger lifts. A short drag returns to the current tab. */
+export function settlePager(
+  current: TabName,
+  translationX: number,
+  startX: number,
+  velocityX: number,
+  width: number
+): { name: TabName; offset: number } {
+  const next = nextTab(current, translationX, startX, velocityX) ?? current
+  return { name: next, offset: pagerOffset(TAB_ORDER.indexOf(next), width) }
+}
+

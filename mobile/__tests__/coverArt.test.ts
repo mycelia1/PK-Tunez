@@ -1,4 +1,4 @@
-import { coverArtSource } from '../src/coverArt'
+import { coverArtSource, jpegDataUri } from '../src/coverArt'
 
 test('album art comes from the home server', () => {
   expect(coverArtSource('http://127.0.0.1:9/', 'tok', 'a b')).toEqual({
@@ -18,4 +18,13 @@ test('the image address is not a video site', () => {
   expect(source?.uri.startsWith('http://home.example:9/api/v1/tracks/')).toBe(true)
   expect(source?.uri.includes('youtube')).toBe(false)
   expect(source?.uri.includes('soundcloud')).toBe(false)
+})
+
+test('a jpeg becomes a data uri for the image view', () => {
+  expect(jpegDataUri(new Uint8Array([0xff, 0xd8, 0xff]))).toBe('data:image/jpeg;base64,/9j/')
+})
+
+test('the art request carries the bearer token', () => {
+  const source = coverArtSource('http://home.example:9', 'tok', 'track')
+  expect(source?.headers.authorization).toBe('Bearer tok')
 })

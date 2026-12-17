@@ -28,6 +28,7 @@ import {
   uploadTrack
 } from './engine'
 import { refreshPhoneTracks, watchPhoneLibrary } from './libraryFiles'
+import { randomScope } from './libraryNav'
 import { pkNative } from './native'
 import { readPhoneName } from './phoneName'
 import { openTab } from './navigation/ref'
@@ -173,6 +174,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const mixNameRef = useRef(mixName)
   const lastShare = useRef('')
   const searchMode = useRef(false)
+  const submittedQueryRef = useRef('')
   const refreshing = useRef(false)
   const refreshAgain = useRef(false)
   const syncHold = useRef(false)
@@ -508,10 +510,12 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   }
 
   const onSearch = () => {
+    const submitted = queryRef.current.trim()
     searchMode.current = true
+    submittedQueryRef.current = submitted
     setSearchActive(true)
     setFolderPath('')
-    void loadPage({ q: queryRef.current.trim(), dir: '', cursor: 0, append: false })
+    void loadPage({ q: submitted, dir: '', cursor: 0, append: false })
   }
 
   const onPull = async (track: LibraryTrack) => {
@@ -535,9 +539,12 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     setSearching(true)
     setMessage('Choosing a song...')
     try {
-      const dir = folderPathRef.current.trim()
-      const q = dir || !searchMode.current ? '' : queryRef.current.trim()
-      const track = await randomServerTrack(await resolveSession(stateRef.current), { q, dir })
+      const scope = randomScope({
+        folderPath: folderPathRef.current,
+        searchActive: searchMode.current,
+        submittedQuery: submittedQueryRef.current
+      })
+      const track = await randomServerTrack(await resolveSession(stateRef.current), scope)
       setSearching(false)
       await onPull(track)
     } catch (error) {
@@ -666,6 +673,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
 
   const openFolder = (path: string) => {
     searchMode.current = false
+    submittedQueryRef.current = ''
     setSearchActive(false)
     setQuery('')
     setFolderPath(path)
@@ -678,6 +686,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     }
     if (!searchMode.current) return false
     searchMode.current = false
+    submittedQueryRef.current = ''
     setSearchActive(false)
     setQuery('')
     setFolderPath('')
@@ -689,7 +698,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     const cursor = nextCursorRef.current
     if (cursor === null) return
     void loadPage({
-      q: queryRef.current.trim(),
+      q: searchMode.current ? submittedQueryRef.current : '',
       dir: folderPathRef.current,
       cursor,
       append: true

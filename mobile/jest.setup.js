@@ -46,7 +46,17 @@ jest.mock('react-native-reanimated', () => {
     },
     useAnimatedReaction: () => {},
     useAnimatedRef: () => ({ current: null }),
-    Easing: { linear: (t) => t }
+    cancelAnimation: () => {},
+    withTiming: (value, _config, callback) => {
+      if (typeof callback === 'function') callback(true)
+      return value
+    },
+    withRepeat: (animation) => animation,
+    Easing: {
+      linear: (t) => t,
+      sin: (t) => t,
+      inOut: (fn) => fn
+    }
   }
 })
 
@@ -59,6 +69,8 @@ jest.mock('react-native-svg', () => {
     default: Mock,
     Svg: Mock,
     Defs: Mock,
+    LinearGradient: Mock,
+    Stop: Mock,
     Pattern: Mock,
     Path: Mock,
     Rect: Mock

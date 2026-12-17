@@ -92,20 +92,47 @@ export function jpegLongestEdge(jpeg: Buffer): number | null {
   return null
 }
 
-function apicJpeg(body: Buffer): Buffer | null {
+type EmbeddedPicture = { kind: 'jpeg' | 'png'; bytes: Buffer }
+
+function pngInside(box: Buffer): Buffer | null {
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const start = box.indexOf(signature)
+  if (start < 0) return null
+  const end = box.indexOf(Buffer.from('IEND'), start + signature.length)
+  if (end < 0 || end + 8 > box.length) return null
+  return Buffer.from(box.subarray(start, end + 8))
+}
+
+function pictureInside(box: Buffer): EmbeddedPicture | null {
+  const jpeg = jpegInside(box)
+  if (jpeg) return { kind: 'jpeg', bytes: jpeg }
+  const png = pngInside(box)
+  if (png) return { kind: 'png', bytes: png }
+  return null
+}
+
+function apicPicture(body: Buffer): EmbeddedPicture | null {
   if (body.length < 4) return null
   const encoding = body[0]
   if (encoding !== 0 && encoding !== 3) return null
   const mimeEnd = body.indexOf(0, 1)
   if (mimeEnd < 0) return null
   const mime = body.toString('ascii', 1, mimeEnd).toLowerCase()
-  if (mime !== 'image/jpeg' && mime !== 'image/jpg') return null
   const descEnd = body.indexOf(0, mimeEnd + 2)
   if (descEnd < 0) return null
-  return jpegInside(body.subarray(descEnd + 1))
+  const payload = body.subarray(descEnd + 1)
+  if (mime === 'image/jpeg' || mime === 'image/jpg') {
+    const jpeg = jpegInside(payload)
+    return jpeg ? { kind: 'jpeg', bytes: jpeg } : null
+  }
+  if (mime === 'image/png') {
+    const png = pngInside(payload)
+    return png ? { kind: 'png', bytes: png } : null
+  }
+  return null
 }
 
-function id3Jpeg(tag: Buffer): Buffer | null {
+function id3Picture(tag: Buffer): EmbeddedPicture | null {
   if (tag.length < 10 || tag.toString('ascii', 0, 3) !== 'ID3') return null
   const version = tag[3]
   if (version !== 3 && version !== 4) return null
@@ -121,15 +148,15 @@ function id3Jpeg(tag: Buffer): Buffer | null {
     const bodyStart = pos + 10
     if (size <= 0 || bodyStart + size > end) break
     if (id === 'APIC') {
-      const jpeg = apicJpeg(tag.subarray(bodyStart, bodyStart + size))
-      if (jpeg) return jpeg
+      const picture = apicPicture(tag.subarray(bodyStart, bodyStart + size))
+      if (picture) return picture
     }
     pos = bodyStart + size
   }
   return null
 }
 
-function scanAtoms(read: ReadAt, start: number, end: number, depth: number): Buffer | null {
+function scanAtoms(read: ReadAt, start: number, end: number, depth: number): EmbeddedPicture | null {
   if (depth > 8 || end - start > MAX_BOX * 4) return null
   let pos = start
   while (pos + 8 <= end) {
@@ -153,8 +180,8 @@ function scanAtoms(read: ReadAt, start: number, end: number, depth: number): Buf
     const bodyEnd = pos + size
     if (type === 'covr' && bodyEnd - bodyStart <= MAX_BOX) {
       const box = read(bodyStart, bodyEnd - bodyStart)
-      const jpeg = box ? jpegInside(box) : null
-      if (jpeg) return jpeg
+      const picture = box ? pictureInside(box) : null
+      if (picture) return picture
     } else if (type === 'meta') {
       const found = scanAtoms(read, bodyStart + 4, bodyEnd, depth + 1) ?? scanAtoms(read, bodyStart, bodyEnd, depth + 1)
       if (found) return found
@@ -167,41 +194,53 @@ function scanAtoms(read: ReadAt, start: number, end: number, depth: number): Buf
   return null
 }
 
-function extractFromReader(length: number, read: ReadAt): Buffer | null {
+function extractFromReader(length: number, read: ReadAt): EmbeddedPicture | null {
   if (length < 10) return null
   const head = read(0, 10)
   if (head && head.toString('ascii', 0, 3) === 'ID3') {
     const tagSize = synchsafe(head, 6)
     if (tagSize > 0 && tagSize <= MAX_BOX && 10 + tagSize <= length) {
       const tag = read(0, 10 + tagSize)
-      const jpeg = tag ? id3Jpeg(tag) : null
-      if (jpeg) return jpeg
+      const picture = tag ? id3Picture(tag) : null
+      if (picture) return picture
     }
   }
   return scanAtoms(read, 0, length, 0)
 }
 
-/** JPEG embedded in an M4A cover atom or an ID3 picture frame. */
-export function extractEmbeddedJpeg(data: Buffer): Buffer | null {
+function pictureFromBytes(data: Buffer): EmbeddedPicture | null {
   return extractFromReader(data.length, (position, length) => {
     if (position < 0 || length < 0 || position + length > data.length) return null
     return data.subarray(position, position + length)
   })
 }
 
-function fitJpeg(jpeg: Buffer, shrink: JpegShrink | null): Buffer {
-  const edge = jpegLongestEdge(jpeg)
-  if (edge === null || edge <= COVER_EDGE || !shrink) return jpeg
-  const next = shrink(jpeg, COVER_EDGE)
-  if (!next || next.length < 4 || next[0] !== 0xff || next[1] !== 0xd8) return jpeg
-  return next
+/** JPEG embedded in an M4A cover atom or an ID3 picture frame. */
+export function extractEmbeddedJpeg(data: Buffer): Buffer | null {
+  const picture = pictureFromBytes(data)
+  return picture?.kind === 'jpeg' ? picture.bytes : null
+}
+
+function asJpeg(bytes: Buffer | null): Buffer | null {
+  if (!bytes || bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
+  return bytes
+}
+
+function toCoverJpeg(picture: EmbeddedPicture, shrink: JpegShrink | null): Buffer | null {
+  if (picture.kind === 'png') {
+    if (!shrink) return null
+    return asJpeg(shrink(picture.bytes, COVER_EDGE))
+  }
+  const edge = jpegLongestEdge(picture.bytes)
+  if (edge === null || edge <= COVER_EDGE || !shrink) return picture.bytes
+  return asJpeg(shrink(picture.bytes, COVER_EDGE)) ?? picture.bytes
 }
 
 /** Same rules as the file reader, for tests that pass bytes. */
 export function coverJpegFromBytes(data: Buffer, shrink?: JpegShrink | null): Buffer | null {
-  const jpeg = extractEmbeddedJpeg(data)
-  if (!jpeg) return null
-  return fitJpeg(jpeg, shrink ?? null)
+  const picture = pictureFromBytes(data)
+  if (!picture) return null
+  return toCoverJpeg(picture, shrink ?? null)
 }
 
 function ffmpegCandidates(): string[] {
@@ -274,7 +313,7 @@ function readAt(fd: number, position: number, length: number): Buffer | null {
   return buf
 }
 
-/** Small JPEG from the audio file, or null when the file has no JPEG cover. */
+/** Small JPEG from the audio file, or null when the file has no cover. */
 export function readCoverJpeg(filePath: string): Buffer | null {
   let size = 0
   let mtimeMs = 0
@@ -299,8 +338,8 @@ export function readCoverJpeg(filePath: string): Buffer | null {
     return null
   }
   try {
-    const jpeg = extractFromReader(size, (position, length) => readAt(fd, position, length))
-    return remember(key, jpeg ? fitJpeg(jpeg, shrinkJpegWithFfmpeg) : null)
+    const picture = extractFromReader(size, (position, length) => readAt(fd, position, length))
+    return remember(key, picture ? toCoverJpeg(picture, shrinkJpegWithFfmpeg) : null)
   } finally {
     closeSync(fd)
   }

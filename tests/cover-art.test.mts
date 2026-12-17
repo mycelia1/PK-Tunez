@@ -182,3 +182,28 @@ test('the art route returns the embedded jpeg and a plain miss', async () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('a cover stored in a data atom still yields the jpeg', () => {
+  const jpeg = jpegWithSize(8, 8)
+  const prefix = Buffer.alloc(8)
+  prefix.writeUInt32BE(13, 0)
+  const wrapped = box('covr', box('data', Buffer.concat([prefix, jpeg])))
+  const file = Buffer.concat([
+    box('ftyp', Buffer.from('M4A ', 'ascii')),
+    box('moov', box('udta', box('meta', Buffer.concat([Buffer.alloc(4), box('ilst', wrapped)])))),
+    box('mdat', Buffer.from('audio'))
+  ])
+  assert.deepEqual(extractEmbeddedJpeg(file), jpeg)
+})
+
+test('a png cover becomes the jpeg from the shrink function', () => {
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from('IEND'),
+    Buffer.from([0, 0, 0, 0])
+  ])
+  const small = jpegWithSize(4, 4)
+  const fitted = coverJpegFromBytes(m4aWithCover(png), () => small)
+  assert.deepEqual(fitted, small)
+  assert.equal(extractEmbeddedJpeg(m4aWithCover(png)), null)
+})
