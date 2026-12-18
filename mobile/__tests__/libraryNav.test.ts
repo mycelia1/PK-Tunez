@@ -1,4 +1,4 @@
-import { randomDownloadLabel, randomScope, randomTrackQuery } from '../src/libraryNav'
+import { randomDownloadLabel, randomScope, randomTrackQuery, trackInScope } from '../src/libraryNav'
 
 test('the random button names the current folder or search', () => {
   expect(randomDownloadLabel({ folderPath: '', searchActive: false })).toBe('Download random song')
@@ -34,4 +34,28 @@ test('the library root has no random filter', () => {
     dir: ''
   })
   expect(randomTrackQuery({ q: '', dir: '' })).toBe('')
+})
+
+test('trackInScope keeps a track in the open folder', () => {
+  const snow = { title: 'Snowman', artist: 'Ness', url: '', folder: 'Lunatik Nation' }
+  const other = { title: 'Other tune', artist: 'Ness', url: '', folder: 'Other' }
+  expect(trackInScope(snow, { q: '', dir: 'Lunatik Nation' })).toBe(true)
+  expect(trackInScope(other, { q: '', dir: 'Lunatik Nation' })).toBe(false)
+  expect(trackInScope({ ...snow, folder: 'Lunatik Nation/Vol 1' }, { q: '', dir: 'Lunatik Nation' })).toBe(
+    false
+  )
+})
+
+test('trackInScope keeps a track in the search', () => {
+  const root = { title: 'Root song', artist: 'Ness', url: 'https://example.test/root', folder: '' }
+  expect(trackInScope(root, { q: 'root', dir: '' })).toBe(true)
+  expect(trackInScope({ title: 'Snowman', artist: 'Ness', url: '', folder: 'Lunatik Nation' }, { q: 'root', dir: '' })).toBe(
+    false
+  )
+})
+
+test('trackInScope allows any track when the pick is the whole library', () => {
+  expect(trackInScope({ title: 'Snowman', artist: 'Ness', url: '', folder: 'Lunatik Nation' }, { q: '', dir: '' })).toBe(
+    true
+  )
 })

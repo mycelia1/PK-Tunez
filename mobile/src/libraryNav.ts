@@ -24,3 +24,14 @@ export function randomTrackQuery(scope: { q: string; dir: string }): string {
   const query = params.toString()
   return query ? `?${query}` : ''
 }
+
+/** True when the chosen track stays inside the folder or the search that was sent. */
+export function trackInScope(
+  track: { title: string; artist: string; url: string; folder?: string },
+  scope: { q: string; dir: string }
+): boolean {
+  if (scope.dir && (track.folder ?? '') !== scope.dir) return false
+  if (!scope.q) return true
+  const haystack = `${track.title}\n${track.artist}\n${track.url}\n${track.folder ?? ''}`.toLowerCase()
+  return haystack.includes(scope.q.toLowerCase())
+}

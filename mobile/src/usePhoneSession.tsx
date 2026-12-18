@@ -28,7 +28,7 @@ import {
   uploadTrack
 } from './engine'
 import { refreshPhoneTracks, watchPhoneLibrary } from './libraryFiles'
-import { randomScope } from './libraryNav'
+import { randomScope, trackInScope } from './libraryNav'
 import { pkNative } from './native'
 import { readPhoneName } from './phoneName'
 import { openTab } from './navigation/ref'
@@ -545,6 +545,13 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         submittedQuery: submittedQueryRef.current
       })
       const track = await randomServerTrack(await resolveSession(stateRef.current), scope)
+      if (!trackInScope(track, scope)) {
+        throw new Error(
+          scope.dir
+            ? 'The home server did not use this folder. Restart the updated home server.'
+            : 'The home server did not use this search. Restart the updated home server.'
+        )
+      }
       setSearching(false)
       await onPull(track)
     } catch (error) {
