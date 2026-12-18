@@ -1,11 +1,12 @@
 name: Mobile build
 
-# APK, iOS simulator, and unsigned iPhone IPA for the phone branch.
+# APK, iOS simulator, and unsigned iPhone IPA.
 # This workflow does not publish a GitHub Release. Sideloadly signs the IPA on a Mac.
 on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - mobile/forsyth-shell
 
 permissions:
@@ -76,7 +77,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_IDENTITY="-" \
             | tee "$GITHUB_WORKSPACE/mobile/ios-simulator-build.log"
 
       - name: Upload iOS build log
@@ -123,8 +124,8 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            "CODE_SIGN_IDENTITY[sdk=iphoneos*]"="" \
+            CODE_SIGN_IDENTITY="-" \
+            "CODE_SIGN_IDENTITY[sdk=iphoneos*]"="-" \
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
