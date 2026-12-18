@@ -1,6 +1,9 @@
 import { useCallback } from 'react'
-import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, BackHandler, FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
+import { CoverThumb } from '../CoverThumb'
+import { RandomGlowButton } from '../RandomGlowButton'
+import { randomDownloadLabel } from '../libraryNav'
 import { usePhoneSession } from '../usePhoneSession'
 import { ui } from '../theme/ui'
 import { colors } from '../theme/tokens'
@@ -10,6 +13,7 @@ export function LibraryScreen() {
     query,
     setQuery,
     folderPath,
+    searchActive,
     results,
     folders,
     nextCursor,
@@ -25,6 +29,7 @@ export function LibraryScreen() {
     onDownloadFolder,
     showParentFolder,
     openFolder,
+    handleLibraryBack,
     addToMix
   } = usePhoneSession()
 
@@ -34,6 +39,15 @@ export function LibraryScreen() {
       void loadPage({ q: '', dir: folderPath, cursor: 0, append: false })
     }, [folderPath, loadPage, searchMode])
   )
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', handleLibraryBack)
+      return () => subscription.remove()
+    }, [handleLibraryBack])
+  )
+
+  const randomLabel = randomDownloadLabel({ folderPath, searchActive })
 
   return (
     <View style={ui.screen}>
@@ -53,15 +67,11 @@ export function LibraryScreen() {
       >
         <Text style={ui.buttonText}>{searching ? 'Searching...' : 'Search'}</Text>
       </Pressable>
-      <Pressable
-        style={[ui.button, searching || busy || !!pullingId ? ui.buttonDisabled : null]}
+      <RandomGlowButton
+        label={randomLabel}
         disabled={searching || busy || !!pullingId}
-        accessibilityRole="button"
-        accessibilityLabel="Download random song"
         onPress={() => void onRandom()}
-      >
-        <Text style={ui.buttonText}>Download random song</Text>
-      </Pressable>
+      />
       {folderPath ? (
         <Pressable onPress={showParentFolder}>
           <Text style={ui.link}>Back · {folderPath}</Text>
@@ -71,23 +81,26 @@ export function LibraryScreen() {
         style={ui.grow}
         data={results}
         keyExtractor={(item) => item.trackId}
-        ListHeaderComponent={
-          <View>
-            {folders.map((folder) => (
-              <View key={folder.path} style={ui.track}>
-                <Pressable style={ui.trackText} onPress={() => openFolder(folder.path)}>
-                  <Text style={ui.trackTitle}>{folder.name}</Text>
-                  <Text style={ui.label}>{folder.trackCount} tracks</Text>
-                </Pressable>
-                <Pressable onPress={() => onDownloadFolder(folder)}>
-                  <Text style={ui.link}>Download</Text>
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        }
+        ListHeaderComponent={function FolderHeader() {
+          return (
+            <View>
+              {folders.map((folder) => (
+                <View key={folder.path} style={ui.track}>
+                  <Pressable style={ui.trackText} onPress={() => openFolder(folder.path)}>
+                    <Text style={ui.trackTitle}>{folder.name}</Text>
+                    <Text style={ui.label}>{folder.trackCount} tracks</Text>
+                  </Pressable>
+                  <Pressable onPress={() => onDownloadFolder(folder)}>
+                    <Text style={ui.link}>Download</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )
+        }}
         renderItem={({ item }) => (
           <View style={ui.track}>
+            <CoverThumb trackId={item.trackId} />
             <Pressable style={ui.trackText} onPress={() => void onPull(item)}>
               <View style={ui.row}>
                 {pullingId === item.trackId ? <ActivityIndicator color={colors.teal} /> : null}
@@ -107,11 +120,15 @@ export function LibraryScreen() {
           </View>
         )}
         ListFooterComponent={
-          nextCursor !== null ? (
-            <Pressable style={ui.button} onPress={loadMore}>
-              <Text style={ui.buttonText}>Load more</Text>
-            </Pressable>
-          ) : undefined
+          nextCursor !== null
+            ? function LoadMore() {
+                return (
+                  <Pressable style={ui.button} onPress={loadMore}>
+                    <Text style={ui.buttonText}>Load more</Text>
+                  </Pressable>
+                )
+              }
+            : undefined
         }
       />
     </View>

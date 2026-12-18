@@ -103,3 +103,14 @@ test('pickRandomTrack stays inside the library', () => {
   assert.equal(chosen?.trackId, 'Snowman')
   assert.equal(pickRandomTrack([], root, () => true), null)
 })
+
+test('pickRandomTrack stays inside the open folder', () => {
+  const chosen = pickRandomTrack(history, root, () => true, () => 0, { dir: 'Lunatik Nation' })
+  assert.equal(chosen?.title, 'Snowman')
+  assert.equal(pickRandomTrack(history, root, () => true, () => 0, { dir: 'Missing' }), null)
+})
+
+test('pickRandomTrack stays inside the search', () => {
+  const chosen = pickRandomTrack(history, root, () => true, () => 0, { q: 'root' })
+  assert.equal(chosen?.title, 'Root song')
+})

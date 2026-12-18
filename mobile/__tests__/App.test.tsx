@@ -41,6 +41,7 @@ jest.mock('../src/native', () => {
   const saveTextFile = jest.fn(async () => 'saved.txt')
   const beginBackgroundWork = jest.fn(async () => true)
   const endBackgroundWork = jest.fn(async () => true)
+  const notifyReady = jest.fn(async () => true)
   return {
     pkNative: () => ({
       musicDir: async () => '/music',
@@ -51,7 +52,8 @@ jest.mock('../src/native', () => {
       uploadFile: async () => ({ status: 200, body: '{"duplicate":false}' }),
       saveTextFile,
       beginBackgroundWork,
-      endBackgroundWork
+      endBackgroundWork,
+      notifyReady
     })
   }
 })
@@ -97,7 +99,8 @@ function nativeMocks() {
     readText: native.readText as jest.Mock,
     saveTextFile: native.saveTextFile as jest.Mock,
     beginBackgroundWork: native.beginBackgroundWork as jest.Mock,
-    endBackgroundWork: native.endBackgroundWork as jest.Mock
+    endBackgroundWork: native.endBackgroundWork as jest.Mock,
+    notifyReady: native.notifyReady as jest.Mock
   }
 }
 
@@ -112,6 +115,9 @@ beforeEach(() => {
   beginBackgroundWork.mockImplementation(async () => true)
   endBackgroundWork.mockReset()
   endBackgroundWork.mockImplementation(async () => true)
+  const { notifyReady } = nativeMocks()
+  notifyReady.mockReset()
+  notifyReady.mockImplementation(async () => true)
   ;(downloadToPhone as jest.Mock).mockReset()
   ;(downloadToPhone as jest.Mock).mockResolvedValue([])
   ;(sendPhoneReport as jest.Mock).mockReset()
@@ -226,6 +232,7 @@ test('does not save a debug report when the switch is off', async () => {
   expect(sendPhoneReport).not.toHaveBeenCalled()
   expect(nativeMocks().beginBackgroundWork).toHaveBeenCalledTimes(1)
   expect(nativeMocks().endBackgroundWork).toHaveBeenCalledTimes(1)
+  expect(nativeMocks().notifyReady).not.toHaveBeenCalled()
   expect(JSON.stringify(renderer!.toJSON())).toContain('offline')
 })
 
@@ -279,4 +286,20 @@ test('holds background work around a successful download', async () => {
   await renderApp()
   await startDownload()
   expect(steps).toEqual(['begin', 'download', 'end'])
+  expect(nativeMocks().notifyReady).not.toHaveBeenCalled()
+})
+
+test('posts one ready notice after a track is saved', async () => {
+  ;(downloadToPhone as jest.Mock).mockResolvedValue([
+    { trackId: '1', title: 'Snowman', syncState: 'synced' }
+  ])
+  await renderApp()
+  await startDownload()
+  expect(nativeMocks().notifyReady).toHaveBeenCalledTimes(1)
+  expect(nativeMocks().notifyReady).toHaveBeenCalledWith('Ready to play', 'Snowman is ready to play.')
+  const downloadOrder = (downloadToPhone as jest.Mock).mock.invocationCallOrder[0]
+  const noticeOrder = nativeMocks().notifyReady.mock.invocationCallOrder[0]
+  const endOrder = nativeMocks().endBackgroundWork.mock.invocationCallOrder[0]
+  expect(downloadOrder).toBeLessThan(noticeOrder)
+  expect(noticeOrder).toBeLessThan(endOrder)
 })

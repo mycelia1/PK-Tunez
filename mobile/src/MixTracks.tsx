@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { PhoneMixTrack } from '../../src/shared/serverProtocol'
 import { moveItem } from '../../src/shared/moveItem'
+import { CoverThumb } from './CoverThumb'
 import { colors, fonts } from './theme/tokens'
 
 const ROW = 48
@@ -87,6 +88,7 @@ export function MixTracks({ tracks, onCommit, onRemove, onDragChange }: MixTrack
           onTouchEnd={() => finish(true)}
           onTouchCancel={() => finish(false)}
         >
+          <CoverThumb trackId={track.trackId} size={36} />
           <Text style={styles.trackText}>
             {track.title} · {track.artist}
           </Text>

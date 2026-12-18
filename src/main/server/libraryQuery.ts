@@ -160,10 +160,18 @@ export function pickRandomTrack(
   history: HistoryEntry[],
   downloadDir: string,
   fileExists: (filePath: string) => boolean,
-  random: () => number = Math.random
+  random: () => number = Math.random,
+  scope?: { q?: string; dir?: string }
 ): LibraryTrack | null {
+  const q = (scope?.q ?? '').trim().toLowerCase()
+  const dir = (scope?.dir ?? '').trim().replace(/[\\/]+/g, '/').replace(/^\/+|\/+$/g, '')
   const present = history.filter((entry) => isAvailable(entry, fileExists))
-  if (present.length === 0) return null
-  const index = Math.min(present.length - 1, Math.max(0, Math.floor(random() * present.length)))
-  return toLibraryTrack(present[index], downloadDir)
+  const matched = present.filter((entry) => {
+    const folder = relativeFolder(entry.filePath, downloadDir)
+    if (dir && folder !== dir) return false
+    return matchesQuery(entry, folder, q)
+  })
+  if (matched.length === 0) return null
+  const index = Math.min(matched.length - 1, Math.max(0, Math.floor(random() * matched.length)))
+  return toLibraryTrack(matched[index], downloadDir)
 }

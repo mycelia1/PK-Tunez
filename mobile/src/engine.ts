@@ -12,6 +12,7 @@ import { classifyYouTubeUrl, detectSource } from '../../src/shared/sources'
 import { uploadHeaders, type UploadMeta } from '../../src/shared/uploadHeaders'
 import type { PhoneTrack } from '../../src/shared/syncQueue'
 import { readEndpointFields } from '../../src/shared/phoneRoute'
+import { randomTrackQuery } from './libraryNav'
 import { pkNative } from './native'
 
 export interface PhoneSession {
@@ -65,10 +66,17 @@ export async function fetchLibrary(
   return readJson<LibraryPage>(response)
 }
 
-export async function randomServerTrack(session: PhoneSession): Promise<LibraryTrack> {
-  const response = await fetch(`${session.serverUrl.replace(/\/$/, '')}/api/v1/library/random`, {
-    headers: { authorization: `Bearer ${session.token}` }
-  })
+export async function randomServerTrack(
+  session: PhoneSession,
+  options?: { q?: string; dir?: string }
+): Promise<LibraryTrack> {
+  const query = randomTrackQuery({ q: options?.q ?? '', dir: options?.dir ?? '' })
+  const response = await fetch(
+    `${session.serverUrl.replace(/\/$/, '')}/api/v1/library/random${query}`,
+    {
+      headers: { authorization: `Bearer ${session.token}` }
+    }
+  )
   const body = await readJson<{ track: LibraryTrack }>(response)
   return body.track
 }

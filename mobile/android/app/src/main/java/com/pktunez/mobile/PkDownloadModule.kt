@@ -182,6 +182,11 @@ class PkDownloadModule(private val reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
+  fun notifyReady(title: String, body: String, promise: Promise) {
+    promise.resolve(ReadyNotice.show(reactContext, title, body))
+  }
+
+  @ReactMethod
   fun downloadAudio(url: String, outputDir: String, playlist: Boolean, promise: Promise) {
     pool.execute {
       try {

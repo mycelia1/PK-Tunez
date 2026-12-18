@@ -24,6 +24,8 @@ export interface PkNative {
   /** Android only. Holds the dataSync foreground service. Nested calls share one service. */
   beginBackgroundWork?(): Promise<boolean>
   endBackgroundWork?(): Promise<boolean>
+  /** Local notice. Android and iOS. This is not a remote push. */
+  notifyReady?(title: string, body: string): Promise<boolean>
 }
 
 export function pkNative(): PkNative | null {

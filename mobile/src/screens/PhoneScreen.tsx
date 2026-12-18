@@ -1,13 +1,28 @@
-import { FlatList, Pressable, Text, View } from 'react-native'
+import { useState } from 'react'
+import { FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { syncIcon } from '../../../src/shared/syncQueue'
+import { CoverThumb } from '../CoverThumb'
+import { filterPhoneTracks } from '../phoneTracks'
 import { pkNative } from '../native'
 import { usePhoneSession } from '../usePhoneSession'
 import { ui } from '../theme/ui'
+import { colors } from '../theme/tokens'
 
 export function PhoneScreen() {
   const { state, busy, onSyncAll, addToMix, setMessage } = usePhoneSession()
+  const [filter, setFilter] = useState('')
+  const tracks = filterPhoneTracks(state.tracks, filter)
+  const emptyLabel = state.tracks.length === 0 ? 'No tracks on this phone yet.' : 'No tracks match.'
   return (
     <View style={ui.screen}>
+      <TextInput
+        style={ui.input}
+        value={filter}
+        placeholder="Search tracks on this phone"
+        placeholderTextColor={colors.mutedForeground}
+        onChangeText={setFilter}
+        accessibilityLabel="Search tracks on this phone"
+      />
       <Pressable
         style={[ui.button, busy ? ui.buttonDisabled : null]}
         disabled={busy}
@@ -19,11 +34,14 @@ export function PhoneScreen() {
       </Pressable>
       <FlatList
         style={ui.grow}
-        data={state.tracks}
+        data={tracks}
         keyExtractor={(item) => item.trackId}
-        ListEmptyComponent={<Text style={ui.label}>No tracks on this phone yet.</Text>}
+        ListEmptyComponent={function EmptyTracks() {
+          return <Text style={ui.label}>{emptyLabel}</Text>
+        }}
         renderItem={({ item }) => (
           <View style={ui.track}>
+            <CoverThumb trackId={item.trackId} />
             <Pressable
               style={ui.trackText}
               onPress={() => {

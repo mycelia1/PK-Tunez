@@ -3,4 +3,5 @@
     <string name="download_channel">Downloads</string>
     <string name="download_title">PK-Tunez is downloading</string>
     <string name="download_text">The download continues while you use other apps.</string>
+    <string name="ready_channel">Ready to play</string>
 </resources>
