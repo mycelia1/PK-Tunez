@@ -74,6 +74,7 @@ jest.mock('../src/native', () => {
   const endBackgroundWork = jest.fn(async () => true)
   const notifyReady = jest.fn(async () => true)
   const relocateTracks = jest.fn(async (paths: string[]) => paths)
+  const openFile = jest.fn(async () => true)
   return {
     pkNative: () => ({
       musicDir: async () => '/music',
@@ -86,7 +87,8 @@ jest.mock('../src/native', () => {
       beginBackgroundWork,
       endBackgroundWork,
       notifyReady,
-      relocateTracks
+      relocateTracks,
+      openFile
     })
   }
 })
@@ -143,7 +145,8 @@ function nativeMocks() {
     beginBackgroundWork: native.beginBackgroundWork as jest.Mock,
     endBackgroundWork: native.endBackgroundWork as jest.Mock,
     notifyReady: native.notifyReady as jest.Mock,
-    relocateTracks: native.relocateTracks as jest.Mock
+    relocateTracks: native.relocateTracks as jest.Mock,
+    openFile: native.openFile as jest.Mock
   }
 }
 
@@ -166,6 +169,9 @@ beforeEach(() => {
   const { relocateTracks } = nativeMocks()
   relocateTracks.mockReset()
   relocateTracks.mockImplementation(async (paths: string[]) => paths)
+  const { openFile } = nativeMocks()
+  openFile.mockReset()
+  openFile.mockImplementation(async () => true)
   ;(downloadToPhone as jest.Mock).mockReset()
   ;(downloadToPhone as jest.Mock).mockResolvedValue([])
   ;(sendPhoneReport as jest.Mock).mockReset()
@@ -536,6 +542,62 @@ test('Mix refresh reloads mixes', async () => {
   await pullRefresh('Refresh Mix')
   expect(fetchHealth).toHaveBeenCalled()
   expect(fetchMixes).toHaveBeenCalled()
+})
+
+function randomizerButton() {
+  return renderer!.root.find((node) => node.props?.accessibilityLabel === 'RANDOMIZER')
+}
+
+async function openPhoneTab() {
+  await ReactTestRenderer.act(async () => {
+    pressTab('Phone')
+  })
+  await flushUi()
+}
+
+test('Phone tab shows RANDOMIZER', async () => {
+  await renderApp()
+  await openPhoneTab()
+  expect(randomizerButton()).toBeTruthy()
+})
+
+test('RANDOMIZER opens a track from the phone list', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  await openPhoneTab()
+  const random = jest.spyOn(Math, 'random').mockReturnValue(0)
+  await ReactTestRenderer.act(async () => {
+    randomizerButton().props.onPress()
+  })
+  await flushUi()
+  random.mockRestore()
+  expect(nativeMocks().openFile).toHaveBeenCalledWith('/music/Snowman.m4a')
+})
+
+test('RANDOMIZER stays inside the current phone search', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  await openPhoneTab()
+  await ReactTestRenderer.act(async () => {
+    renderer!.root.findByProps({ accessibilityLabel: 'Search tracks on this phone' }).props.onChangeText('Local')
+  })
+  await flushUi()
+  await ReactTestRenderer.act(async () => {
+    randomizerButton().props.onPress()
+  })
+  await flushUi()
+  expect(nativeMocks().openFile).toHaveBeenCalledWith('/music/Local.m4a')
+})
+
+test('RANDOMIZER is off when the phone has no tracks', async () => {
+  await renderApp()
+  await openPhoneTab()
+  expect(randomizerButton().props.disabled).toBe(true)
+  await ReactTestRenderer.act(async () => {
+    randomizerButton().props.onPress()
+  })
+  await flushUi()
+  expect(nativeMocks().openFile).not.toHaveBeenCalled()
 })
 
 test('Get refresh resumes a running download job', async () => {

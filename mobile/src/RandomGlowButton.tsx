@@ -19,7 +19,7 @@ export const randomGlowStops = [
   { offset: '1', color: colors.brandy }
 ] as const
 
-/** The Library random button. A slow color wash sits under a dark veil so the label stays readable. */
+/** The Library and Phone random buttons. A slow color wash sits under a dark veil so the label stays readable. */
 export function RandomGlowButton({
   label,
   disabled,
