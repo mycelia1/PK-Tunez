@@ -18,6 +18,7 @@ export const ui = StyleSheet.create({
     padding: 12
   },
   grow: { flex: 1 },
+  refreshList: { flexGrow: 1 },
   row: {
     alignItems: 'center',
     flexDirection: 'row',

@@ -1,3 +1,37 @@
+const loaded = new Map<string, string>()
+const listeners = new Set<() => void>()
+let generation = 0
+
+export function coverArtCacheKey(uri: string, authorization: string): string {
+  return `${uri}\n${authorization}`
+}
+
+export function cachedCoverArt(key: string): string | undefined {
+  return loaded.get(key)
+}
+
+export function storeCoverArt(key: string, uri: string): void {
+  loaded.set(key, uri)
+}
+
+export function coverArtGeneration(): number {
+  return generation
+}
+
+/** Drop cached album art so the next view fetches from the home server. */
+export function clearCoverArtCache(): void {
+  loaded.clear()
+  generation += 1
+  for (const listener of listeners) listener()
+}
+
+export function watchCoverArt(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
 /** Image request for album art stored on the home server. */
 export function coverArtSource(
   base: string,

@@ -1,3 +1,10 @@
+jest.mock('react-native/Libraries/Components/RefreshControl/RefreshControl', () => {
+  const React = require('react')
+  const { View } = require('react-native')
+  const RefreshControl = (props) => React.createElement(View, props)
+  return { __esModule: true, default: RefreshControl }
+})
+
 jest.mock('lucide-react-native', () => {
   const React = require('react')
   const { View } = require('react-native')

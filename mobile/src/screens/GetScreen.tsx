@@ -1,12 +1,18 @@
-import { Pressable, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, Text, TextInput } from 'react-native'
+import { pullRefreshControl } from '../PullRefresh'
 import { usePhoneSession } from '../usePhoneSession'
 import { ui } from '../theme/ui'
 import { colors } from '../theme/tokens'
 
 export function GetScreen() {
-  const { url, setUrl, busy, onDownload } = usePhoneSession()
+  const { url, setUrl, busy, pullRefreshing, onDownload, onRefreshGet } = usePhoneSession()
   return (
-    <View style={ui.screen}>
+    <ScrollView
+      style={ui.screen}
+      contentContainerStyle={ui.refreshList}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={pullRefreshControl(pullRefreshing, () => void onRefreshGet(), 'Refresh Get')}
+    >
       <TextInput
         style={ui.input}
         value={url}
@@ -25,6 +31,6 @@ export function GetScreen() {
       >
         <Text style={ui.buttonText}>{busy ? 'Working...' : 'Download'}</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   )
 }

@@ -4,12 +4,13 @@ import { syncIcon } from '../../../src/shared/syncQueue'
 import { CoverThumb } from '../CoverThumb'
 import { filterPhoneTracks } from '../phoneTracks'
 import { pkNative } from '../native'
+import { pullRefreshControl } from '../PullRefresh'
 import { usePhoneSession } from '../usePhoneSession'
 import { ui } from '../theme/ui'
 import { colors } from '../theme/tokens'
 
 export function PhoneScreen() {
-  const { state, busy, onSyncAll, addToMix, setMessage } = usePhoneSession()
+  const { state, busy, pullRefreshing, onSyncAll, onRefreshPhone, addToMix, setMessage } = usePhoneSession()
   const [filter, setFilter] = useState('')
   const tracks = filterPhoneTracks(state.tracks, filter)
   const emptyLabel = state.tracks.length === 0 ? 'No tracks on this phone yet.' : 'No tracks match.'
@@ -34,8 +35,10 @@ export function PhoneScreen() {
       </Pressable>
       <FlatList
         style={ui.grow}
+        contentContainerStyle={ui.refreshList}
         data={tracks}
         keyExtractor={(item) => item.trackId}
+        refreshControl={pullRefreshControl(pullRefreshing, () => void onRefreshPhone(), 'Refresh Phone')}
         ListEmptyComponent={function EmptyTracks() {
           return <Text style={ui.label}>{emptyLabel}</Text>
         }}

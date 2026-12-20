@@ -53,6 +53,7 @@ export interface SyncServerContext {
   resolveUrl?: (url: string) => Promise<ResolveResponse>
   startJob?: (url: string) => { ok: true; job: ServerJobView } | { ok: false; status: number; error: string }
   getJob?: (id: string) => ServerJobView | null
+  listJobs?: () => ServerJobView[]
   listMixes?: () => PhoneMixLibrary
   createMix?: (name: string) => PhoneMixLibrary
   replaceMixTracks?: (
@@ -495,6 +496,12 @@ async function route(
     const target = typeof body.url === 'string' ? body.url.trim() : ''
     if (!target) throw new HttpError(400, 'A url is required.')
     sendJson(res, 200, await ctx.resolveUrl(target))
+    return
+  }
+
+  if (method === 'GET' && path === '/api/v1/downloads') {
+    if (!ctx.listJobs) throw new HttpError(501, 'This server cannot list downloads.')
+    sendJson(res, 200, { jobs: ctx.listJobs() })
     return
   }
 

@@ -1,6 +1,8 @@
 import { Platform } from 'react-native'
 import { downloadLink, type PhoneDownloadDeps } from '../../src/shared/phoneDownload'
 import type {
+  HealthResponse,
+  JobListResponse,
   LibraryPage,
   LibraryTrack,
   PhoneMix,
@@ -47,6 +49,80 @@ export async function pairWithServer(
   if (!body.token) throw new Error('Pairing did not return a token.')
   const endpoints = readEndpointFields(body)
   return { token: body.token, lan: endpoints.lan, remote: endpoints.remote }
+}
+
+export async function fetchHealth(session: PhoneSession): Promise<HealthResponse> {
+  const base = session.serverUrl.replace(/\/$/, '')
+  if (!base || !session.token) throw new Error('Pair this phone with the home server first.')
+  const response = await fetch(`${base}/api/v1/health`, {
+    headers: { authorization: `Bearer ${session.token}` }
+  })
+  return readJson<HealthResponse>(response)
+}
+
+export async function fetchJob(session: PhoneSession, id: string): Promise<ServerJobView | null> {
+  const base = session.serverUrl.replace(/\/$/, '')
+  const response = await fetch(`${base}/api/v1/downloads/${encodeURIComponent(id)}`, {
+    headers: { authorization: `Bearer ${session.token}` }
+  })
+  if (response.status === 404) return null
+  return readJson<ServerJobView>(response)
+}
+
+export async function listJobs(session: PhoneSession): Promise<ServerJobView[]> {
+  const base = session.serverUrl.replace(/\/$/, '')
+  const response = await fetch(`${base}/api/v1/downloads`, {
+    headers: { authorization: `Bearer ${session.token}` }
+  })
+  const body = await readJson<JobListResponse>(response)
+  return Array.isArray(body.jobs) ? body.jobs : []
+}
+
+export async function waitForJob(session: PhoneSession, id: string): Promise<ServerJobView> {
+  const deadline = Date.now() + 30 * 60 * 1000
+  while (Date.now() < deadline) {
+    const job = await fetchJob(session, id)
+    if (!job) throw new Error('Download not found.')
+    if (job.status !== 'running') return job
+    await new Promise<void>((resolve) => {
+      setTimeout(() => resolve(), 2000)
+    })
+  }
+  throw new Error('The home server took too long.')
+}
+
+export async function pullJobTracks(
+  session: PhoneSession,
+  trackIds: string[],
+  url: string
+): Promise<PhoneTrack[]> {
+  const native = pkNative()
+  if (!native) throw new Error('The download module is not installed.')
+  const musicDir = await native.musicDir()
+  const base = session.serverUrl.replace(/\/$/, '')
+  const tracks: PhoneTrack[] = []
+  for (const trackId of trackIds) {
+    const dest = `${musicDir}/${trackId.replace(/[^\w.-]+/g, '_')}.m4a`
+    const stored = await native.downloadToFile(
+      `${base}/api/v1/tracks/${encodeURIComponent(trackId)}/file`,
+      { authorization: `Bearer ${session.token}` },
+      dest
+    )
+    const fileName = stored.split(/[\\/]/).pop() || `${trackId}.m4a`
+    tracks.push({
+      trackId,
+      title: fileName.replace(/\.[^.]+$/, '') || trackId,
+      artist: 'Unknown',
+      url,
+      source: detectSource(url) === 'youtube' ? 'youtube' : 'soundcloud',
+      fileName,
+      filePath: stored,
+      sizeBytes: 0,
+      syncState: 'synced',
+      addedAt: Date.now()
+    })
+  }
+  return tracks
 }
 
 export async function fetchLibrary(
@@ -157,7 +233,11 @@ function wantsPlaylist(url: string): boolean {
   return /\/sets\//i.test(url)
 }
 
-export async function downloadToPhone(url: string, session: PhoneSession): Promise<PhoneTrack[]> {
+export async function downloadToPhone(
+  url: string,
+  session: PhoneSession,
+  hooks?: { onJobStarted?: (job: ServerJobView) => void | Promise<void> }
+): Promise<PhoneTrack[]> {
   const native = pkNative()
   if (!native) throw new Error('The download module is not installed.')
   const musicDir = await native.musicDir()
@@ -195,20 +275,8 @@ export async function downloadToPhone(url: string, session: PhoneSession): Promi
       })
       return readJson<ServerJobView>(response)
     },
-    waitJob: async (id) => {
-      const deadline = Date.now() + 30 * 60 * 1000
-      while (Date.now() < deadline) {
-        const response = await fetch(`${base}/api/v1/downloads/${encodeURIComponent(id)}`, {
-          headers: { authorization: `Bearer ${session.token}` }
-        })
-        const job = await readJson<ServerJobView>(response)
-        if (job.status !== 'running') return job
-        await new Promise<void>((resolve) => {
-          setTimeout(() => resolve(), 2000)
-        })
-      }
-      throw new Error('The home server took too long.')
-    },
+    onJobStarted: hooks?.onJobStarted,
+    waitJob: (id) => waitForJob(session, id),
     pullTrackFile: (trackId, dest) =>
       native.downloadToFile(
         `${base}/api/v1/tracks/${encodeURIComponent(trackId)}/file`,

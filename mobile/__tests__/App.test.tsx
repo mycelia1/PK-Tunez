@@ -2,7 +2,17 @@ import React from 'react'
 import { AppState } from 'react-native'
 import ReactTestRenderer from 'react-test-renderer'
 import App from '../App'
-import { downloadToPhone, sendPhoneReport } from '../src/engine'
+import {
+  downloadToPhone,
+  fetchHealth,
+  fetchJob,
+  fetchLibrary,
+  fetchMixes,
+  listJobs,
+  sendPhoneReport,
+  uploadTrack,
+  waitForJob
+} from '../src/engine'
 import { pkNative } from '../src/native'
 
 jest.mock('react-native-safe-area-context', () => {
@@ -27,6 +37,25 @@ jest.mock('../src/engine', () => ({
   }),
   fetchLibrary: jest.fn(async () => ({ tracks: [], folders: [], nextCursor: null })),
   fetchMixes: jest.fn(async () => ({ mixes: [], activeMixId: '' })),
+  fetchHealth: jest.fn(async () => ({
+    ok: true,
+    name: 'pk-tunez',
+    version: '1.2.0-beta.10',
+    tracks: 0,
+    lan: [],
+    remote: null
+  })),
+  fetchJob: jest.fn(async () => null),
+  listJobs: jest.fn(async () => []),
+  waitForJob: jest.fn(async () => ({
+    id: 'job1',
+    url: 'https://youtu.be/abc',
+    status: 'done',
+    message: 'Download finished.',
+    startedAt: 1,
+    trackIds: []
+  })),
+  pullJobTracks: jest.fn(async () => []),
   createServerMix: jest.fn(async () => ({ mixes: [], activeMixId: '' })),
   deleteServerMix: jest.fn(async () => ({ mixes: [], activeMixId: '' })),
   saveServerMix: jest.fn(async () => ({ id: 'mix', name: 'Mix', tracks: [] })),
@@ -43,6 +72,7 @@ jest.mock('../src/native', () => {
   const beginBackgroundWork = jest.fn(async () => true)
   const endBackgroundWork = jest.fn(async () => true)
   const notifyReady = jest.fn(async () => true)
+  const relocateTracks = jest.fn(async (paths: string[]) => paths)
   return {
     pkNative: () => ({
       musicDir: async () => '/music',
@@ -54,7 +84,8 @@ jest.mock('../src/native', () => {
       saveTextFile,
       beginBackgroundWork,
       endBackgroundWork,
-      notifyReady
+      notifyReady,
+      relocateTracks
     })
   }
 })
@@ -93,6 +124,14 @@ async function flushUi() {
   })
 }
 
+function treeText() {
+  return renderer!.root
+    .findAll((node) => Array.isArray(node.children) && node.children.some((child) => typeof child === 'string'))
+    .flatMap((node) => node.children)
+    .filter((child): child is string => typeof child === 'string')
+    .join('\n')
+}
+
 function nativeMocks() {
   const native = pkNative()
   if (!native) throw new Error('Native mock is missing.')
@@ -101,7 +140,8 @@ function nativeMocks() {
     saveTextFile: native.saveTextFile as jest.Mock,
     beginBackgroundWork: native.beginBackgroundWork as jest.Mock,
     endBackgroundWork: native.endBackgroundWork as jest.Mock,
-    notifyReady: native.notifyReady as jest.Mock
+    notifyReady: native.notifyReady as jest.Mock,
+    relocateTracks: native.relocateTracks as jest.Mock
   }
 }
 
@@ -119,10 +159,41 @@ beforeEach(() => {
   const { notifyReady } = nativeMocks()
   notifyReady.mockReset()
   notifyReady.mockImplementation(async () => true)
+  const { relocateTracks } = nativeMocks()
+  relocateTracks.mockReset()
+  relocateTracks.mockImplementation(async (paths: string[]) => paths)
   ;(downloadToPhone as jest.Mock).mockReset()
   ;(downloadToPhone as jest.Mock).mockResolvedValue([])
   ;(sendPhoneReport as jest.Mock).mockReset()
   ;(sendPhoneReport as jest.Mock).mockResolvedValue(undefined)
+  ;(fetchHealth as jest.Mock).mockReset()
+  ;(fetchHealth as jest.Mock).mockResolvedValue({
+    ok: true,
+    name: 'pk-tunez',
+    version: '1.2.0-beta.10',
+    tracks: 0,
+    lan: [],
+    remote: null
+  })
+  ;(fetchLibrary as jest.Mock).mockReset()
+  ;(fetchLibrary as jest.Mock).mockResolvedValue({ tracks: [], folders: [], nextCursor: null })
+  ;(fetchMixes as jest.Mock).mockReset()
+  ;(fetchMixes as jest.Mock).mockResolvedValue({ mixes: [], activeMixId: '' })
+  ;(fetchJob as jest.Mock).mockReset()
+  ;(fetchJob as jest.Mock).mockResolvedValue(null)
+  ;(listJobs as jest.Mock).mockReset()
+  ;(listJobs as jest.Mock).mockResolvedValue([])
+  ;(uploadTrack as jest.Mock).mockReset()
+  ;(uploadTrack as jest.Mock).mockResolvedValue(undefined)
+  ;(waitForJob as jest.Mock).mockReset()
+  ;(waitForJob as jest.Mock).mockResolvedValue({
+    id: 'job1',
+    url: 'https://youtu.be/abc',
+    status: 'done',
+    message: 'Download finished.',
+    startedAt: 1,
+    trackIds: []
+  })
 })
 
 async function renderApp() {
@@ -181,7 +252,7 @@ test('opens Pair, Auto-sync, and About from the menu', async () => {
   await ReactTestRenderer.act(async () => {
     menu.props.onPress()
   })
-  const tree = JSON.stringify(renderer!.toJSON())
+  const tree = treeText()
   expect(tree).toContain('Pair')
   expect(tree).toContain('Auto-sync')
   expect(tree).toContain('About')
@@ -190,7 +261,7 @@ test('opens Pair, Auto-sync, and About from the menu', async () => {
   await ReactTestRenderer.act(async () => {
     pair.props.onPress()
   })
-  expect(JSON.stringify(renderer!.toJSON())).toContain('Home server address from the PSI menu.')
+  expect(treeText()).toContain('Home server address from the PSI menu.')
   expect(tabLabels()).not.toContain('Pair')
 })
 
@@ -221,7 +292,7 @@ test('starts save debug reports off', async () => {
   await openMenu()
   const control = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Save debug reports')
   expect(control.props.value).toBe(false)
-  expect(JSON.stringify(renderer!.toJSON())).toContain(
+  expect(treeText()).toContain(
     'When this is on, each failed download saves its error text on this phone and on the home server.'
   )
 })
@@ -234,7 +305,7 @@ test('does not save a debug report when the switch is off', async () => {
   expect(nativeMocks().beginBackgroundWork).toHaveBeenCalledTimes(1)
   expect(nativeMocks().endBackgroundWork).toHaveBeenCalledTimes(1)
   expect(nativeMocks().notifyReady).not.toHaveBeenCalled()
-  expect(JSON.stringify(renderer!.toJSON())).toContain('offline')
+  expect(treeText()).toContain('offline')
 })
 
 test('saves a debug report after a failed download when the switch is on', async () => {
@@ -265,7 +336,7 @@ test('saves a debug report after a failed download when the switch is on', async
   const reportOrder = (sendPhoneReport as jest.Mock).mock.invocationCallOrder[0]
   const endOrder = nativeMocks().endBackgroundWork.mock.invocationCallOrder[0]
   expect(reportOrder).toBeLessThan(endOrder)
-  const tree = JSON.stringify(renderer!.toJSON())
+  const tree = treeText()
   expect(tree).toContain('offline')
   expect(tree).toContain('Saved the report on this phone and on the home server.')
 })
@@ -314,5 +385,131 @@ test('does not post a ready notice while the app is open', async () => {
   await renderApp()
   await startDownload()
   expect(nativeMocks().notifyReady).not.toHaveBeenCalled()
-  expect(JSON.stringify(renderer!.toJSON())).toContain('Saved 1 track(s).')
+  expect(treeText()).toContain('Saved 1 track(s).')
+})
+
+function refreshControl(label: string) {
+  return renderer!.root.find((node) => node.props?.accessibilityLabel === label)
+}
+
+async function pullRefresh(label: string) {
+  await ReactTestRenderer.act(async () => {
+    refreshControl(label).props.onRefresh()
+  })
+  await flushUi()
+}
+
+const pairedLibrary = {
+  autoSync: true,
+  saveDebugReports: false,
+  serverUrl: 'https://home.example.com',
+  lan: [],
+  remote: 'https://home.example.com',
+  token: 'secret',
+  pendingJobId: '',
+  pendingJobUrl: '',
+  tracks: [
+    {
+      trackId: 'local-1',
+      title: 'Snowman',
+      artist: 'Ness',
+      url: 'https://youtu.be/1',
+      source: 'youtube',
+      fileName: 'Snowman.m4a',
+      filePath: '/music/Snowman.m4a',
+      sizeBytes: 4,
+      syncState: 'failed',
+      error: 'offline',
+      addedAt: 1
+    },
+    {
+      trackId: 'keep-local',
+      title: 'Local Song',
+      artist: 'Ness',
+      url: 'https://youtu.be/2',
+      source: 'youtube',
+      fileName: 'Local.m4a',
+      filePath: '/music/Local.m4a',
+      sizeBytes: 4,
+      syncState: 'local',
+      addedAt: 2
+    }
+  ]
+}
+
+test('each tab has a pull-down refresh control', async () => {
+  await renderApp()
+  expect(refreshControl('Refresh Get')).toBeTruthy()
+  expect(refreshControl('Refresh Phone')).toBeTruthy()
+  expect(refreshControl('Refresh Library')).toBeTruthy()
+  expect(refreshControl('Refresh Mix')).toBeTruthy()
+})
+
+test('Phone refresh rescans files and retries a failed Auto-sync upload', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  await ReactTestRenderer.act(async () => {
+    pressTab('Phone')
+  })
+  await flushUi()
+  nativeMocks().relocateTracks.mockClear()
+  await pullRefresh('Refresh Phone')
+  expect(fetchHealth).toHaveBeenCalled()
+  expect(nativeMocks().relocateTracks).toHaveBeenCalled()
+  expect(uploadTrack).toHaveBeenCalledWith(
+    expect.objectContaining({ trackId: 'local-1' }),
+    expect.objectContaining({ token: 'secret' })
+  )
+  expect(uploadTrack).not.toHaveBeenCalledWith(
+    expect.objectContaining({ trackId: 'keep-local' }),
+    expect.anything()
+  )
+})
+
+test('Library refresh reloads the current page', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  await ReactTestRenderer.act(async () => {
+    pressTab('Library')
+  })
+  await flushUi()
+  ;(fetchLibrary as jest.Mock).mockClear()
+  await pullRefresh('Refresh Library')
+  expect(fetchHealth).toHaveBeenCalled()
+  expect(fetchLibrary).toHaveBeenCalledWith(
+    expect.objectContaining({ token: 'secret' }),
+    expect.objectContaining({ cursor: 0 })
+  )
+})
+
+test('Mix refresh reloads mixes', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  await ReactTestRenderer.act(async () => {
+    pressTab('Mix')
+  })
+  await flushUi()
+  ;(fetchMixes as jest.Mock).mockClear()
+  await pullRefresh('Refresh Mix')
+  expect(fetchHealth).toHaveBeenCalled()
+  expect(fetchMixes).toHaveBeenCalled()
+})
+
+test('Get refresh resumes a running download job', async () => {
+  nativeMocks().readText.mockImplementation(async () =>
+    JSON.stringify({ ...pairedLibrary, pendingJobId: 'job-run', pendingJobUrl: 'https://youtu.be/abc' })
+  )
+  ;(fetchJob as jest.Mock).mockResolvedValue({
+    id: 'job-run',
+    url: 'https://youtu.be/abc',
+    status: 'running',
+    message: 'Downloading on the home server.',
+    startedAt: 1
+  })
+  ;(waitForJob as jest.Mock).mockImplementation(() => new Promise(() => undefined))
+  await renderApp()
+  await pullRefresh('Refresh Get')
+  expect(fetchHealth).toHaveBeenCalled()
+  expect(fetchJob).toHaveBeenCalledWith(expect.objectContaining({ token: 'secret' }), 'job-run')
+  expect(treeText()).toContain('Downloading on the home server.')
 })

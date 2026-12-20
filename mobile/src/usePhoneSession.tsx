@@ -9,24 +9,38 @@ import {
   type ReactNode
 } from 'react'
 import { Alert, AppState, Linking, PermissionsAndroid, Platform } from 'react-native'
-import type { LibraryFolder, LibraryTrack, PhoneMix, PhoneMixLibrary } from '../../src/shared/serverProtocol'
+import type { LibraryFolder, LibraryTrack, PhoneMix, PhoneMixLibrary, ServerJobView } from '../../src/shared/serverProtocol'
 import { linkFromShare } from '../../src/shared/shareLink'
 import { mergeRefreshedTracks } from '../../src/shared/phoneLibrary'
 import { formatPhoneReport } from '../../src/shared/phoneReport'
-import { syncAllTracks, type PhoneTrack } from '../../src/shared/syncQueue'
+import { readEndpointFields } from '../../src/shared/phoneRoute'
+import { requeueAfterReconnect, syncAllTracks, syncQueuedTracks, type PhoneTrack } from '../../src/shared/syncQueue'
 import {
   createServerMix,
   deleteServerMix,
   downloadToPhone,
+  fetchHealth,
+  fetchJob,
   fetchLibrary,
   fetchMixes,
+  listJobs,
   pairWithServer,
   pullFromServer,
+  pullJobTracks,
   randomServerTrack,
   saveServerMix,
   sendPhoneReport,
-  uploadTrack
+  uploadTrack,
+  waitForJob
 } from './engine'
+import { clearCoverArtCache } from './coverArt'
+import {
+  joinRefreshMessage,
+  missingJobTracks,
+  pickResumeJob,
+  versionMismatchMessage
+} from './pullRefresh'
+import packageJson from '../package.json'
 import { refreshPhoneTracks, watchPhoneLibrary } from './libraryFiles'
 import { randomScope, trackInScope } from './libraryNav'
 import { pkNative } from './native'
@@ -52,6 +66,9 @@ export interface SavedState {
   remote: string
   token: string
   tracks: PhoneTrack[]
+  /** Last home-server download job. Empty when no job is open. */
+  pendingJobId: string
+  pendingJobUrl: string
 }
 
 const EMPTY: SavedState = {
@@ -61,7 +78,9 @@ const EMPTY: SavedState = {
   lan: [],
   remote: '',
   token: '',
-  tracks: []
+  tracks: [],
+  pendingJobId: '',
+  pendingJobUrl: ''
 }
 
 function canReach(state: SavedState): boolean {
@@ -117,10 +136,15 @@ export interface PhoneSessionValue {
   mixDrag: boolean
   setMixDrag: (value: boolean) => void
   busy: boolean
+  pullRefreshing: boolean
   searchMode: MutableRefObject<boolean>
   persist: (next: SavedState) => Promise<void>
-  loadPage: (options: { q: string; dir: string; cursor: number; append: boolean }) => Promise<void>
+  loadPage: (options: { q: string; dir: string; cursor: number; append: boolean }) => Promise<boolean>
   refreshMixes: () => Promise<PhoneMixLibrary>
+  onRefreshPhone: () => Promise<void>
+  onRefreshLibrary: () => Promise<void>
+  onRefreshMix: () => Promise<void>
+  onRefreshGet: () => Promise<void>
   onDownload: () => void
   onSyncAll: () => Promise<void>
   onPair: () => Promise<void>
@@ -160,6 +184,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState('Paste a link, or share one into PK-Tunez.')
   const [mixDrag, setMixDrag] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [pullRefreshing, setPullRefreshing] = useState(false)
   const stateRef = useRef(state)
   const routeRef = useRef<StoredRoute | null>(null)
   const probeGen = useRef(0)
@@ -178,6 +203,10 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const refreshing = useRef(false)
   const refreshAgain = useRef(false)
   const syncHold = useRef(false)
+  const pullLock = useRef(false)
+  const jobWatch = useRef(false)
+  const busyRef = useRef(false)
+  busyRef.current = busy
 
   urlRef.current = url
   codeRef.current = code
@@ -255,6 +284,41 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     [persist]
   )
 
+  const clearRoute = useCallback(() => {
+    probeGen.current += 1
+    routeRef.current = null
+    probeFlight.current = null
+  }, [])
+
+  const reconnect = useCallback(async (): Promise<{
+    session: { serverUrl: string; token: string; autoSync: boolean }
+    versionNote: string | null
+  }> => {
+    clearRoute()
+    const current = stateRef.current
+    if (!canReach(current)) {
+      return {
+        session: { serverUrl: current.serverUrl.trim(), token: current.token, autoSync: current.autoSync },
+        versionNote: null
+      }
+    }
+    const session = await resolveSession(current)
+    if (!session.serverUrl.trim() || !session.token.trim()) {
+      throw new Error('Could not reach the home server.')
+    }
+    const health = await fetchHealth(session)
+    const endpoints = readEndpointFields(health)
+    const nextLan = endpoints.lan.length > 0 ? endpoints.lan : stateRef.current.lan
+    const nextRemote = endpoints.remote || stateRef.current.remote
+    if (nextLan.join('\n') !== stateRef.current.lan.join('\n') || nextRemote !== stateRef.current.remote) {
+      await persist({ ...stateRef.current, lan: nextLan, remote: nextRemote })
+    }
+    return {
+      session: { ...session, serverUrl: session.serverUrl },
+      versionNote: versionMismatchMessage(health.version, packageJson.version)
+    }
+  }, [clearRoute, persist, resolveSession])
+
   const refreshLibrary = useCallback(async () => {
     if (!pkNative()?.relocateTracks) return
     if (syncHold.current) {
@@ -323,12 +387,16 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         const serviceWarning = !held && native?.beginBackgroundWork ? DOWNLOAD_LEAVE_WARNING : null
         const note = warning ?? serviceWarning
         if (note) setMessage(`Downloading...\n${note}`)
-        const added = await downloadToPhone(target, await resolveSession(current))
+        const added = await downloadToPhone(target, await resolveSession(current), {
+          onJobStarted: async (job) => {
+            await persist({ ...stateRef.current, pendingJobId: job.id, pendingJobUrl: job.url })
+          }
+        })
         const tracks = [
           ...added,
-          ...current.tracks.filter((track) => !added.some((item) => item.trackId === track.trackId))
+          ...stateRef.current.tracks.filter((track) => !added.some((item) => item.trackId === track.trackId))
         ]
-        await persist({ ...current, tracks })
+        await persist({ ...stateRef.current, tracks, pendingJobId: '', pendingJobUrl: '' })
         const green = added.filter((track) => track.syncState === 'synced').length
         setMessage(`Saved ${added.length} track(s). ${green} synced to the home server.`)
         openTab('Phone')
@@ -423,8 +491,10 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       setNextCursor(page.nextCursor)
       setResults((current) => (options.append ? [...current, ...page.tracks] : page.tracks))
       if (!options.q) setMessage('Home library')
+      return true
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Search failed.')
+      return false
     } finally {
       setSearching(false)
     }
@@ -447,6 +517,8 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
             const saved = { ...EMPTY, ...(JSON.parse(raw) as Partial<SavedState>) }
             if (!Array.isArray(saved.lan)) saved.lan = []
             if (typeof saved.remote !== 'string') saved.remote = ''
+            if (typeof saved.pendingJobId !== 'string') saved.pendingJobId = ''
+            if (typeof saved.pendingJobUrl !== 'string') saved.pendingJobUrl = ''
             stateRef.current = saved
             setState(saved)
           } catch {
@@ -464,9 +536,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     })
     const appSub = AppState.addEventListener('change', (next) => {
       if (next !== 'active') return
-      probeGen.current += 1
-      routeRef.current = null
-      probeFlight.current = null
+      clearRoute()
       void refreshLibrary()
       void pkNative()?.consumeShare().then((raw) => take(raw))
     })
@@ -478,14 +548,204 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       appSub.remove()
       librarySub()
     }
-  }, [refreshLibrary, run])
+  }, [clearRoute, refreshLibrary, run])
 
   const refreshMixes = useCallback(async () => {
     const library = await fetchMixes(await resolveSession(stateRef.current))
     setMixes(library)
-    setOpenMixId((current) => current || library.activeMixId)
+    setOpenMixId((current) =>
+      current && library.mixes.some((mix) => mix.id === current) ? current : library.activeMixId
+    )
     return library
   }, [resolveSession])
+
+  const finishServerJob = useCallback(
+    async (
+      job: ServerJobView,
+      session: { serverUrl: string; token: string; autoSync: boolean }
+    ): Promise<string> => {
+      if (jobWatch.current) return job.message
+      jobWatch.current = true
+      setBusy(true)
+      try {
+        let done = job
+        if (done.status === 'running') {
+          setMessage(done.message || 'Downloading on the home server.')
+          done = await waitForJob(session, done.id)
+        }
+        if (done.status === 'error') {
+          await persist({ ...stateRef.current, pendingJobId: '', pendingJobUrl: '' })
+          throw new Error(done.message || 'The home server could not download this link.')
+        }
+        const missing = missingJobTracks(
+          done,
+          stateRef.current.tracks.map((track) => track.trackId)
+        )
+        const added =
+          missing.length > 0 ? await pullJobTracks(session, missing, done.url || stateRef.current.pendingJobUrl) : []
+        const tracks = [
+          ...added,
+          ...stateRef.current.tracks.filter((track) => !added.some((item) => item.trackId === track.trackId))
+        ]
+        await persist({ ...stateRef.current, tracks, pendingJobId: '', pendingJobUrl: '' })
+        if (added.length > 0) {
+          const saved = `Saved ${added.length} track(s). ${added.length} synced to the home server.`
+          setMessage(saved)
+          openTab('Phone')
+          await notifyReadyToPlay(added.length, added.length === 1 ? added[0]?.title : '')
+          return saved
+        }
+        const already = 'The download is already on this phone.'
+        setMessage(already)
+        return already
+      } catch (error) {
+        const text = error instanceof Error ? error.message : 'Could not finish the download.'
+        setMessage(text)
+        return text
+      } finally {
+        jobWatch.current = false
+        setBusy(false)
+      }
+    },
+    [persist]
+  )
+
+  const retryQueuedUploads = useCallback(async () => {
+    const current = stateRef.current
+    if (!current.autoSync || !canReach(current)) return { synced: 0, failed: 0 }
+    const requeued = requeueAfterReconnect(current.tracks, true)
+    if (requeued.some((track, index) => track.syncState !== current.tracks[index]?.syncState)) {
+      await persist({ ...current, tracks: requeued })
+    }
+    const pending = stateRef.current.tracks.filter((track) => track.syncState === 'queued')
+    if (pending.length === 0) return { synced: 0, failed: 0 }
+    syncHold.current = true
+    try {
+      return await syncQueuedTracks(
+        stateRef.current.tracks,
+        async (track) => {
+          await uploadTrack(track, await resolveSession(stateRef.current))
+        },
+        async (tracks) => {
+          await persist({ ...stateRef.current, tracks })
+        }
+      )
+    } finally {
+      syncHold.current = false
+      void refreshLibrary()
+    }
+  }, [persist, refreshLibrary, resolveSession])
+
+  const runPull = useCallback(async (work: () => Promise<void>) => {
+    if (pullLock.current) return
+    pullLock.current = true
+    setPullRefreshing(true)
+    try {
+      await work()
+    } finally {
+      pullLock.current = false
+      setPullRefreshing(false)
+    }
+  }, [])
+
+  const onRefreshPhone = useCallback(async () => {
+    await runPull(async () => {
+      let versionNote: string | null = null
+      let reachError = ''
+      if (canReach(stateRef.current)) {
+        try {
+          versionNote = (await reconnect()).versionNote
+        } catch (error) {
+          reachError = error instanceof Error ? error.message : 'Could not reach the home server.'
+        }
+      }
+      await refreshLibrary()
+      let retryNote = 'Updated tracks on this phone.'
+      if (!reachError && stateRef.current.autoSync && canReach(stateRef.current)) {
+        try {
+          const result = await retryQueuedUploads()
+          if (result.failed > 0) retryNote = `Updated this phone. ${result.failed} upload(s) failed.`
+          else if (result.synced > 0) retryNote = `Updated this phone. Synced ${result.synced} track(s).`
+        } catch (error) {
+          retryNote = error instanceof Error ? error.message : 'Sync failed.'
+        }
+      }
+      setMessage(joinRefreshMessage(reachError || retryNote, versionNote))
+    })
+  }, [reconnect, refreshLibrary, retryQueuedUploads, runPull])
+
+  const onRefreshLibrary = useCallback(async () => {
+    await runPull(async () => {
+      try {
+        const { versionNote } = await reconnect()
+        clearCoverArtCache()
+        const loaded = await loadPage({
+          q: searchMode.current ? submittedQueryRef.current : '',
+          dir: folderPathRef.current,
+          cursor: 0,
+          append: false
+        })
+        if (loaded && versionNote) setMessage(joinRefreshMessage('Home library', versionNote))
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : 'Could not refresh the library.')
+      }
+    })
+  }, [loadPage, reconnect, runPull])
+
+  const onRefreshMix = useCallback(async () => {
+    await runPull(async () => {
+      try {
+        const { versionNote } = await reconnect()
+        clearCoverArtCache()
+        await refreshMixes()
+        setMessage(joinRefreshMessage('Updated mixes.', versionNote))
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : 'Could not load mixes.')
+      }
+    })
+  }, [reconnect, refreshMixes, runPull])
+
+  const onRefreshGet = useCallback(async () => {
+    await runPull(async () => {
+      try {
+        const { session, versionNote } = await reconnect()
+        if (!session.serverUrl.trim() || !session.token.trim()) {
+          setMessage(joinRefreshMessage('Pair this phone with the home server first.', versionNote))
+          return
+        }
+        const storedId = stateRef.current.pendingJobId.trim()
+        let stored: ServerJobView | null = null
+        if (storedId) {
+          stored = await fetchJob(session, storedId)
+          if (!stored) {
+            await persist({ ...stateRef.current, pendingJobId: '', pendingJobUrl: '' })
+          }
+        }
+        const jobs = stored ? [] : await listJobs(session)
+        const job = pickResumeJob({ stored, jobs })
+        if (!job) {
+          setMessage(joinRefreshMessage('No download is running.', versionNote))
+          return
+        }
+        if (!storedId || storedId !== job.id) {
+          await persist({ ...stateRef.current, pendingJobId: job.id, pendingJobUrl: job.url })
+        }
+        if (job.status === 'running') {
+          setMessage(joinRefreshMessage(job.message || 'Downloading on the home server.', versionNote))
+          if (!busyRef.current && !jobWatch.current) void finishServerJob(job, session)
+          return
+        }
+        if (busyRef.current || jobWatch.current) {
+          setMessage(joinRefreshMessage(job.message, versionNote))
+          return
+        }
+        const doneNote = await finishServerJob(job, session)
+        setMessage(joinRefreshMessage(doneNote, versionNote))
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : 'Could not check the download.')
+      }
+    })
+  }, [finishServerJob, persist, reconnect, runPull])
 
   const onDownload = () => {
     void run(urlRef.current, stateRef.current)
@@ -738,10 +998,15 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     mixDrag,
     setMixDrag,
     busy,
+    pullRefreshing,
     searchMode,
     persist,
     loadPage,
     refreshMixes,
+    onRefreshPhone,
+    onRefreshLibrary,
+    onRefreshMix,
+    onRefreshGet,
     onDownload,
     onSyncAll,
     onPair,
