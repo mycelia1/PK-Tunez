@@ -68,6 +68,7 @@ jest.mock('../src/engine', () => ({
 
 jest.mock('../src/native', () => {
   const readText = jest.fn(async () => '')
+  const writeText = jest.fn(async () => true)
   const saveTextFile = jest.fn(async () => 'saved.txt')
   const beginBackgroundWork = jest.fn(async () => true)
   const endBackgroundWork = jest.fn(async () => true)
@@ -78,7 +79,7 @@ jest.mock('../src/native', () => {
       musicDir: async () => '/music',
       consumeShare: async () => null,
       readText,
-      writeText: async () => true,
+      writeText,
       downloadToFile: async () => '/music/song.m4a',
       uploadFile: async () => ({ status: 200, body: '{"duplicate":false}' }),
       saveTextFile,
@@ -137,6 +138,7 @@ function nativeMocks() {
   if (!native) throw new Error('Native mock is missing.')
   return {
     readText: native.readText as jest.Mock,
+    writeText: native.writeText as jest.Mock,
     saveTextFile: native.saveTextFile as jest.Mock,
     beginBackgroundWork: native.beginBackgroundWork as jest.Mock,
     endBackgroundWork: native.endBackgroundWork as jest.Mock,
@@ -146,9 +148,11 @@ function nativeMocks() {
 }
 
 beforeEach(() => {
-  const { readText, saveTextFile } = nativeMocks()
+  const { readText, writeText, saveTextFile } = nativeMocks()
   readText.mockReset()
   readText.mockImplementation(async () => '')
+  writeText.mockReset()
+  writeText.mockImplementation(async () => true)
   saveTextFile.mockReset()
   saveTextFile.mockImplementation(async () => 'saved.txt')
   const { beginBackgroundWork, endBackgroundWork } = nativeMocks()
@@ -246,7 +250,11 @@ test('opens a tab from the bottom bar', async () => {
   expect(text).toContain('No tracks on this phone yet.')
 })
 
-test('opens Pair, Auto-sync, and About from the menu', async () => {
+function autoSyncSwitch() {
+  return renderer!.root.find((node) => node.props?.accessibilityLabel === 'Auto-sync')
+}
+
+test('opens Pair and About from the menu', async () => {
   await renderApp()
   const menu = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Open menu')
   await ReactTestRenderer.act(async () => {
@@ -254,8 +262,10 @@ test('opens Pair, Auto-sync, and About from the menu', async () => {
   })
   const tree = treeText()
   expect(tree).toContain('Pair')
-  expect(tree).toContain('Auto-sync')
   expect(tree).toContain('About')
+  expect(tree).toContain('Save debug reports')
+  expect(tree.split('Auto-sync').length - 1).toBe(1)
+  expect(autoSyncSwitch().props.value).toBe(true)
   expect(appLogos().length).toBeGreaterThan(1)
   const pair = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Pair')
   await ReactTestRenderer.act(async () => {
@@ -286,6 +296,39 @@ async function failDownload() {
   ;(downloadToPhone as jest.Mock).mockRejectedValueOnce(new Error('offline'))
   await startDownload()
 }
+
+test('shows Auto-sync on Get and starts it on', async () => {
+  await renderApp()
+  expect(treeText()).toContain('Auto-sync')
+  expect(autoSyncSwitch().props.value).toBe(true)
+})
+
+test('saves Auto-sync off from the Get tab', async () => {
+  await renderApp()
+  await ReactTestRenderer.act(async () => {
+    autoSyncSwitch().props.onValueChange(false)
+  })
+  await flushUi()
+  expect(autoSyncSwitch().props.value).toBe(false)
+  expect(nativeMocks().writeText).toHaveBeenCalledWith(
+    'library.json',
+    expect.stringContaining('"autoSync":false')
+  )
+})
+
+test('loads a saved Auto-sync off value on Get', async () => {
+  nativeMocks().readText.mockImplementation(async () =>
+    JSON.stringify({
+      autoSync: false,
+      saveDebugReports: false,
+      serverUrl: '',
+      token: '',
+      tracks: []
+    })
+  )
+  await renderApp()
+  expect(autoSyncSwitch().props.value).toBe(false)
+})
 
 test('starts save debug reports off', async () => {
   await renderApp()

@@ -1,11 +1,11 @@
-import { Pressable, ScrollView, Text, TextInput } from 'react-native'
+import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native'
 import { pullRefreshControl } from '../PullRefresh'
 import { usePhoneSession } from '../usePhoneSession'
 import { ui } from '../theme/ui'
 import { colors } from '../theme/tokens'
 
 export function GetScreen() {
-  const { url, setUrl, busy, pullRefreshing, onDownload, onRefreshGet } = usePhoneSession()
+  const { url, setUrl, busy, pullRefreshing, onDownload, onRefreshGet, state, persist } = usePhoneSession()
   return (
     <ScrollView
       style={ui.screen}
@@ -22,6 +22,18 @@ export function GetScreen() {
         placeholderTextColor={colors.mutedForeground}
         onChangeText={setUrl}
       />
+      <View style={ui.row}>
+        <Text style={ui.trackTitle}>Auto-sync</Text>
+        <Switch
+          accessibilityLabel="Auto-sync"
+          value={state.autoSync}
+          trackColor={{ false: colors.muted, true: colors.teal }}
+          thumbColor={colors.papaya}
+          onValueChange={(autoSync) => {
+            persist({ ...state, autoSync }).catch(() => undefined)
+          }}
+        />
+      </View>
       <Pressable
         style={[ui.button, busy ? ui.buttonDisabled : null]}
         disabled={busy}

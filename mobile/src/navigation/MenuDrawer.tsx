@@ -33,18 +33,6 @@ export function MenuDrawer({ navigation }: DrawerContentComponentProps) {
         <Link2 color={colors.teal} size={18} />
         <Text style={styles.rowText}>Pair</Text>
       </Pressable>
-      <View style={styles.row}>
-        <Text style={styles.rowText}>Auto-sync</Text>
-        <Switch
-          accessibilityLabel="Auto-sync"
-          value={state.autoSync}
-          trackColor={{ false: colors.muted, true: colors.teal }}
-          thumbColor={colors.papaya}
-          onValueChange={(autoSync) => {
-            persist({ ...state, autoSync }).catch(() => undefined)
-          }}
-        />
-      </View>
       <View style={[styles.row, styles.reportRow]}>
         <View style={styles.reportCopy}>
           <Text style={styles.rowText}>Save debug reports</Text>
