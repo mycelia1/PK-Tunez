@@ -1,4 +1,4 @@
-import { readyToPlayNotice } from '../src/readyNotice'
+import { readyToPlayNotice, shouldPostReadyNotice } from '../src/readyNotice'
 
 test('one named track is ready to play', () => {
   expect(readyToPlayNotice(1, 'Snowman')).toEqual({
@@ -17,4 +17,11 @@ test('a batch uses the track count', () => {
 test('a failed or empty download posts nothing', () => {
   expect(readyToPlayNotice(0)).toBeNull()
   expect(readyToPlayNotice(-1, 'Snowman')).toBeNull()
+})
+
+test('the ready notice posts only when the app is not open', () => {
+  expect(shouldPostReadyNotice('active')).toBe(false)
+  expect(shouldPostReadyNotice('background')).toBe(true)
+  expect(shouldPostReadyNotice('inactive')).toBe(true)
+  expect(shouldPostReadyNotice(null)).toBe(true)
 })

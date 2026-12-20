@@ -1,4 +1,5 @@
 import React from 'react'
+import { AppState } from 'react-native'
 import ReactTestRenderer from 'react-test-renderer'
 import App from '../App'
 import { downloadToPhone, sendPhoneReport } from '../src/engine'
@@ -290,6 +291,7 @@ test('holds background work around a successful download', async () => {
 })
 
 test('posts one ready notice after a track is saved', async () => {
+  AppState.currentState = 'background'
   ;(downloadToPhone as jest.Mock).mockResolvedValue([
     { trackId: '1', title: 'Snowman', syncState: 'synced' }
   ])
@@ -302,4 +304,15 @@ test('posts one ready notice after a track is saved', async () => {
   const endOrder = nativeMocks().endBackgroundWork.mock.invocationCallOrder[0]
   expect(downloadOrder).toBeLessThan(noticeOrder)
   expect(noticeOrder).toBeLessThan(endOrder)
+})
+
+test('does not post a ready notice while the app is open', async () => {
+  AppState.currentState = 'active'
+  ;(downloadToPhone as jest.Mock).mockResolvedValue([
+    { trackId: '1', title: 'Snowman', syncState: 'synced' }
+  ])
+  await renderApp()
+  await startDownload()
+  expect(nativeMocks().notifyReady).not.toHaveBeenCalled()
+  expect(JSON.stringify(renderer!.toJSON())).toContain('Saved 1 track(s).')
 })
