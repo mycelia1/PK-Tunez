@@ -1,6 +1,8 @@
 name: Release
 
-# Builds PK-Tunez installers. Jobs only run when relevant files change.
+# Builds PK-Tunez installers.
+# A pushed v* tag always starts all four installer jobs.
+# Path filters apply only to workflow_dispatch.
 # Use workflow_dispatch with inputs for manual selective builds.
 on:
   workflow_dispatch:
@@ -56,7 +58,7 @@ jobs:
 
   build-win:
     needs: filter
-    if: needs.filter.outputs.desktop == 'true' && (github.event_name == 'workflow_dispatch' && inputs.build-win || github.event_name == 'push')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build-win && needs.filter.outputs.desktop == 'true')
     name: Build Windows installer
     runs-on: windows-latest
     steps:
@@ -96,7 +98,7 @@ jobs:
 
   build-mac-arm64:
     needs: filter
-    if: needs.filter.outputs.desktop == 'true' && (github.event_name == 'workflow_dispatch' && inputs.build-mac-arm64 || github.event_name == 'push')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build-mac-arm64 && needs.filter.outputs.desktop == 'true')
     name: Build macOS dmg (arm64)
     runs-on: macos-15
     steps:
@@ -136,7 +138,7 @@ jobs:
 
   build-mac-x64:
     needs: filter
-    if: needs.filter.outputs.desktop == 'true' && (github.event_name == 'workflow_dispatch' && inputs.build-mac-x64 || github.event_name == 'push')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build-mac-x64 && needs.filter.outputs.desktop == 'true')
     name: Build macOS dmg (x64)
     runs-on: macos-15-intel
     steps:
@@ -176,7 +178,7 @@ jobs:
 
   build-android:
     needs: filter
-    if: needs.filter.outputs.android == 'true' && (github.event_name == 'workflow_dispatch' && inputs.build-android || github.event_name == 'push')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build-android && needs.filter.outputs.android == 'true')
     name: Build Android APK
     runs-on: ubuntu-latest
     steps:
