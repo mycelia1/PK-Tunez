@@ -40,7 +40,7 @@ jest.mock('../src/engine', () => ({
   fetchHealth: jest.fn(async () => ({
     ok: true,
     name: 'pk-tunez',
-    version: '1.2.0-beta.10',
+    version: '1.2.0-beta.11',
     tracks: 0,
     lan: [],
     remote: null
@@ -180,7 +180,7 @@ beforeEach(() => {
   ;(fetchHealth as jest.Mock).mockResolvedValue({
     ok: true,
     name: 'pk-tunez',
-    version: '1.2.0-beta.10',
+    version: '1.2.0-beta.11',
     tracks: 0,
     lan: [],
     remote: null
