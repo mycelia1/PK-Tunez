@@ -581,8 +581,50 @@ test('Mix refresh reloads mixes', async () => {
   expect(fetchMixes).toHaveBeenCalled()
 })
 
+function pressableWithLabel(scope: { findAll: (predicate: (node: ReactTestRenderer.ReactTestInstance) => boolean) => ReactTestRenderer.ReactTestInstance[] }, label: string) {
+  const match = scope.findAll(
+    (node) =>
+      node.props?.accessibilityRole === 'button' &&
+      node.props?.accessibilityLabel === label &&
+      typeof node.props?.onPress === 'function'
+  )[0]
+  if (!match) throw new Error(`No button labeled ${label}`)
+  return match
+}
+
+function screenScope(marker: (node: ReactTestRenderer.ReactTestInstance) => boolean) {
+  const start = renderer!.root.findAll(marker)[0]
+  if (!start) throw new Error('Screen marker is missing')
+  let scope: ReactTestRenderer.ReactTestInstance | null = start.parent
+  while (scope) {
+    const hasPhone = scope.findAll((node) => node.props?.accessibilityLabel === 'Search tracks on this phone').length > 0
+    const hasLibrary = scope.findAll((node) => node.props?.placeholder === 'Search the home server').length > 0
+    if (hasPhone !== hasLibrary) return scope
+    scope = scope.parent
+  }
+  throw new Error('Screen scope is missing')
+}
+
 function randomizerButton() {
-  return renderer!.root.find((node) => node.props?.accessibilityLabel === 'RANDOMIZER')
+  return pressableWithLabel(
+    screenScope((node) => node.props?.accessibilityLabel === 'Search tracks on this phone'),
+    'RANDOMIZER'
+  )
+}
+
+function libraryRandomButton() {
+  const scope = screenScope((node) => node.props?.placeholder === 'Search the home server')
+  const labels = ['RANDOMIZER', 'RANDOMIZE FROM THIS FOLDER', 'RANDOMIZE FROM RESULTS']
+  for (const label of labels) {
+    const match = scope.findAll(
+      (node) =>
+        node.props?.accessibilityRole === 'button' &&
+        node.props?.accessibilityLabel === label &&
+        typeof node.props?.onPress === 'function'
+    )[0]
+    if (match) return match
+  }
+  throw new Error('Library random button is missing')
 }
 
 async function openPhoneTab() {
@@ -635,6 +677,63 @@ test('RANDOMIZER is off when the phone has no tracks', async () => {
   })
   await flushUi()
   expect(nativeMocks().openFile).not.toHaveBeenCalled()
+})
+
+async function openLibraryTab() {
+  await ReactTestRenderer.act(async () => {
+    pressTab('Library')
+  })
+  await flushUi()
+}
+
+function pressTreeText(text: string) {
+  const node = renderer!.root.findAll((item) => item.children.includes(text))[0]
+  let current: ReactTestRenderer.ReactTestInstance | null | undefined = node
+  while (current) {
+    if (typeof current.props?.onPress === 'function') {
+      current.props.onPress()
+      return
+    }
+    current = current.parent
+  }
+  throw new Error(`No press handler for ${text}`)
+}
+
+test('Library root shows RANDOMIZER', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  await openLibraryTab()
+  expect(libraryRandomButton().props.accessibilityLabel).toBe('RANDOMIZER')
+})
+
+test('Library folder shows RANDOMIZE FROM THIS FOLDER', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  ;(fetchLibrary as jest.Mock).mockResolvedValue({
+    tracks: [],
+    folders: [{ name: 'Lunatik Nation', path: 'Lunatik Nation', trackCount: 2 }],
+    nextCursor: null
+  })
+  await renderApp()
+  await openLibraryTab()
+  await ReactTestRenderer.act(async () => {
+    pressTreeText('Lunatik Nation')
+  })
+  await flushUi()
+  expect(libraryRandomButton().props.accessibilityLabel).toBe('RANDOMIZE FROM THIS FOLDER')
+})
+
+test('Library search shows RANDOMIZE FROM RESULTS', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  await openLibraryTab()
+  await ReactTestRenderer.act(async () => {
+    renderer!.root.findByProps({ placeholder: 'Search the home server' }).props.onChangeText('snow')
+  })
+  await ReactTestRenderer.act(async () => {
+    renderer!.root.findByProps({ accessibilityLabel: 'Search' }).props.onPress()
+  })
+  await flushUi()
+  expect(libraryRandomButton().props.accessibilityLabel).toBe('RANDOMIZE FROM RESULTS')
 })
 
 test('Get refresh resumes a running download job', async () => {
