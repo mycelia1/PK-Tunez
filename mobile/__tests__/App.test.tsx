@@ -322,6 +322,43 @@ test('saves Auto-sync off from the Get tab', async () => {
   )
 })
 
+test('shows an empty download history on Get', async () => {
+  await renderApp()
+  const tree = treeText()
+  expect(tree).toContain('Download history')
+  expect(tree).toContain('No downloads yet.')
+})
+
+test('shows a saved download on the Get history', async () => {
+  ;(downloadToPhone as jest.Mock).mockResolvedValue([
+    { trackId: '1', title: 'Snowman', syncState: 'synced' }
+  ])
+  await renderApp()
+  await startDownload('https://soundcloud.com/a/b')
+  const tree = treeText()
+  expect(tree).toContain('https://soundcloud.com/a/b')
+  expect(tree).toContain('Snowman')
+  expect(tree).toContain('Done')
+  expect(tree).not.toContain('No downloads yet.')
+  expect(nativeMocks().writeText).toHaveBeenCalledWith(
+    'library.json',
+    expect.stringContaining('"status":"done"')
+  )
+})
+
+test('shows a failed download on the Get history', async () => {
+  await renderApp()
+  await failDownload()
+  const tree = treeText()
+  expect(tree).toContain('https://soundcloud.com/a/b')
+  expect(tree).toContain('Failed')
+  expect(tree).toContain('offline')
+  expect(nativeMocks().writeText).toHaveBeenCalledWith(
+    'library.json',
+    expect.stringContaining('"status":"failed"')
+  )
+})
+
 test('loads a saved Auto-sync off value on Get', async () => {
   nativeMocks().readText.mockImplementation(async () =>
     JSON.stringify({

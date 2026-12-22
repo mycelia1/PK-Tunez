@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native'
+import { FlatList, Pressable, Switch, Text, TextInput, View } from 'react-native'
+import { downloadStatusLabel, readDownloadHistory } from '../downloadHistory'
 import { pullRefreshControl } from '../PullRefresh'
 import { usePhoneSession } from '../usePhoneSession'
 import { ui } from '../theme/ui'
@@ -6,13 +7,9 @@ import { colors } from '../theme/tokens'
 
 export function GetScreen() {
   const { url, setUrl, busy, pullRefreshing, onDownload, onRefreshGet, state, persist } = usePhoneSession()
+  const downloads = readDownloadHistory(state.downloads)
   return (
-    <ScrollView
-      style={ui.screen}
-      contentContainerStyle={ui.refreshList}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={pullRefreshControl(pullRefreshing, () => void onRefreshGet(), 'Refresh Get')}
-    >
+    <View style={ui.screen}>
       <TextInput
         style={ui.input}
         value={url}
@@ -43,6 +40,34 @@ export function GetScreen() {
       >
         <Text style={ui.buttonText}>{busy ? 'Working...' : 'Download'}</Text>
       </Pressable>
-    </ScrollView>
+      <Text style={ui.trackTitle} accessibilityLabel="Download history">
+        Download history
+      </Text>
+      <FlatList
+        style={ui.grow}
+        contentContainerStyle={ui.refreshList}
+        data={downloads}
+        keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={pullRefreshControl(pullRefreshing, () => void onRefreshGet(), 'Refresh Get')}
+        ListEmptyComponent={function EmptyHistory() {
+          return <Text style={ui.label}>No downloads yet.</Text>
+        }}
+        renderItem={({ item }) => (
+          <View style={ui.track}>
+            <View style={ui.trackText}>
+              <Text style={ui.trackTitle} numberOfLines={1}>
+                {item.url}
+              </Text>
+              <Text style={ui.label}>
+                {downloadStatusLabel(item.status)} · {new Date(item.startedAt).toLocaleString()}
+              </Text>
+              {item.message ? <Text style={ui.label}>{item.message}</Text> : null}
+              {item.titles.length > 0 ? <Text style={ui.label}>{item.titles.join(', ')}</Text> : null}
+            </View>
+          </View>
+        )}
+      />
+    </View>
   )
 }

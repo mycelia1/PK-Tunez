@@ -16,6 +16,14 @@ import { formatPhoneReport } from '../../src/shared/phoneReport'
 import { readEndpointFields } from '../../src/shared/phoneRoute'
 import { requeueAfterReconnect, syncAllTracks, syncQueuedTracks, type PhoneTrack } from '../../src/shared/syncQueue'
 import {
+  attachJobId,
+  ensureJobDownload,
+  finishDownload,
+  readDownloadHistory,
+  startDownload,
+  type DownloadHistoryEntry
+} from './downloadHistory'
+import {
   createServerMix,
   deleteServerMix,
   downloadToPhone,
@@ -66,6 +74,8 @@ export interface SavedState {
   remote: string
   token: string
   tracks: PhoneTrack[]
+  /** Download attempts started from the Get tab. Newest row first. */
+  downloads: DownloadHistoryEntry[]
   /** Last home-server download job. Empty when no job is open. */
   pendingJobId: string
   pendingJobUrl: string
@@ -79,6 +89,7 @@ const EMPTY: SavedState = {
   remote: '',
   token: '',
   tracks: [],
+  downloads: [],
   pendingJobId: '',
   pendingJobUrl: ''
 }
@@ -205,6 +216,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const syncHold = useRef(false)
   const pullLock = useRef(false)
   const jobWatch = useRef(false)
+  const historyId = useRef('')
   const busyRef = useRef(false)
   busyRef.current = busy
 
@@ -375,7 +387,19 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       setMessage('Downloading...')
       const native = pkNative()
       let held = false
+      const startedAt = Date.now()
+      const localId = `local-${startedAt}`
+      const link = target.trim() || target
+      historyId.current = localId
       try {
+        await persist({
+          ...stateRef.current,
+          downloads: startDownload(readDownloadHistory(stateRef.current.downloads), {
+            id: localId,
+            url: link,
+            startedAt
+          })
+        })
         const warning = await downloadLeaveWarning()
         if (native?.beginBackgroundWork) {
           try {
@@ -389,20 +413,52 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         if (note) setMessage(`Downloading...\n${note}`)
         const added = await downloadToPhone(target, await resolveSession(current), {
           onJobStarted: async (job) => {
-            await persist({ ...stateRef.current, pendingJobId: job.id, pendingJobUrl: job.url })
+            const downloads = attachJobId(
+              readDownloadHistory(stateRef.current.downloads),
+              historyId.current,
+              job.id
+            )
+            historyId.current = job.id
+            await persist({
+              ...stateRef.current,
+              pendingJobId: job.id,
+              pendingJobUrl: job.url,
+              downloads
+            })
           }
         })
         const tracks = [
           ...added,
           ...stateRef.current.tracks.filter((track) => !added.some((item) => item.trackId === track.trackId))
         ]
-        await persist({ ...stateRef.current, tracks, pendingJobId: '', pendingJobUrl: '' })
         const green = added.filter((track) => track.syncState === 'synced').length
-        setMessage(`Saved ${added.length} track(s). ${green} synced to the home server.`)
+        const saved = `Saved ${added.length} track(s). ${green} synced to the home server.`
+        await persist({
+          ...stateRef.current,
+          tracks,
+          pendingJobId: '',
+          pendingJobUrl: '',
+          downloads: finishDownload(readDownloadHistory(stateRef.current.downloads), historyId.current, {
+            status: 'done',
+            message: saved,
+            titles: added.map((track) => track.title),
+            endedAt: Date.now()
+          })
+        })
+        setMessage(saved)
         openTab('Phone')
         await notifyReadyToPlay(added.length, added.length === 1 ? added[0]?.title : '')
       } catch (error) {
         const text = error instanceof Error ? error.message : 'Download failed.'
+        await persist({
+          ...stateRef.current,
+          downloads: finishDownload(readDownloadHistory(stateRef.current.downloads), historyId.current, {
+            status: 'failed',
+            message: text,
+            titles: [],
+            endedAt: Date.now()
+          })
+        }).catch(() => undefined)
         if (!stateRef.current.saveDebugReports) {
           setMessage(text)
           return
@@ -519,6 +575,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
             if (typeof saved.remote !== 'string') saved.remote = ''
             if (typeof saved.pendingJobId !== 'string') saved.pendingJobId = ''
             if (typeof saved.pendingJobUrl !== 'string') saved.pendingJobUrl = ''
+            saved.downloads = readDownloadHistory(saved.downloads)
             stateRef.current = saved
             setState(saved)
           } catch {
@@ -568,6 +625,15 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       jobWatch.current = true
       setBusy(true)
       try {
+        const ready = ensureJobDownload(readDownloadHistory(stateRef.current.downloads), {
+          id: job.id,
+          url: job.url || stateRef.current.pendingJobUrl,
+          startedAt: job.startedAt
+        })
+        if (ready !== stateRef.current.downloads) {
+          await persist({ ...stateRef.current, downloads: ready })
+        }
+        historyId.current = job.id
         let done = job
         if (done.status === 'running') {
           setMessage(done.message || 'Downloading on the home server.')
@@ -587,19 +653,41 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
           ...added,
           ...stateRef.current.tracks.filter((track) => !added.some((item) => item.trackId === track.trackId))
         ]
-        await persist({ ...stateRef.current, tracks, pendingJobId: '', pendingJobUrl: '' })
+        const saved =
+          added.length > 0
+            ? `Saved ${added.length} track(s). ${added.length} synced to the home server.`
+            : 'The download is already on this phone.'
+        await persist({
+          ...stateRef.current,
+          tracks,
+          pendingJobId: '',
+          pendingJobUrl: '',
+          downloads: finishDownload(readDownloadHistory(stateRef.current.downloads), job.id, {
+            status: 'done',
+            message: saved,
+            titles: added.map((track) => track.title),
+            endedAt: Date.now()
+          })
+        })
         if (added.length > 0) {
-          const saved = `Saved ${added.length} track(s). ${added.length} synced to the home server.`
           setMessage(saved)
           openTab('Phone')
           await notifyReadyToPlay(added.length, added.length === 1 ? added[0]?.title : '')
           return saved
         }
-        const already = 'The download is already on this phone.'
-        setMessage(already)
-        return already
+        setMessage(saved)
+        return saved
       } catch (error) {
         const text = error instanceof Error ? error.message : 'Could not finish the download.'
+        await persist({
+          ...stateRef.current,
+          downloads: finishDownload(readDownloadHistory(stateRef.current.downloads), job.id, {
+            status: 'failed',
+            message: text,
+            titles: [],
+            endedAt: Date.now()
+          })
+        }).catch(() => undefined)
         setMessage(text)
         return text
       } finally {
