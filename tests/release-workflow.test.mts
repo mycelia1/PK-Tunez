@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const workflow = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8')
+const workflow = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8').replace(/\r\n/g, '\n')
 
 function jobBlock(jobId: string): string {
   const marker = `\n  ${jobId}:\n`
