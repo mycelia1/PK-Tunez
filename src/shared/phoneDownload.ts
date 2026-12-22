@@ -22,6 +22,8 @@ export interface PhoneDownloadDeps {
   uploadFile: (filePath: string, meta: UploadMeta) => Promise<{ duplicate: boolean }>
   resolve?: (url: string) => Promise<ResolveResponse>
   startJob?: (url: string) => Promise<ServerJobView>
+  /** Store the job id so a later refresh can resume polling. */
+  onJobStarted?: (job: ServerJobView) => void | Promise<void>
   waitJob?: (id: string) => Promise<ServerJobView>
   /** Download one library track from the home server. Returns the stored location. */
   pullTrackFile?: (trackId: string, dest: string) => Promise<string>
@@ -86,6 +88,7 @@ async function downloadOnServer(url: string, deps: PhoneDownloadDeps, now: numbe
     throw new Error('The home server cannot download this link.')
   }
   const job = await deps.startJob(url)
+  await deps.onJobStarted?.(job)
   const done = await deps.waitJob(job.id)
   if (done.status === 'error') {
     throw new Error(done.message || 'The home server could not download this link.')

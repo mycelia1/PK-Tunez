@@ -14,7 +14,7 @@ import { IPC } from '../../shared/ipc'
 import { startSyncServer, type RunningSyncServer } from './createSyncServer'
 import { DeviceStore } from './deviceStore'
 import { advertise, stopAdvertise } from './discovery'
-import { getServerJob, startServerJob, stopServerJobs } from './jobs'
+import { getServerJob, listServerJobs, startServerJob, stopServerJobs } from './jobs'
 import { resolveMediaUrl } from './resolveUrl'
 import { homeLanUrls } from '../../shared/homeLan'
 import { getTailscaleState, startTailscale, stopTailscale } from './tailscale'
@@ -78,6 +78,7 @@ export async function startSyncHost(): Promise<void> {
       resolveUrl: (url) => resolveMediaUrl(url),
       startJob: (url) => startServerJob(url),
       getJob: (id) => getServerJob(id),
+      listJobs: () => listServerJobs(),
       listMixes: () => {
         const library = loadLibrary()
         return phoneMixLibrary(library.activeMixId, library.mixes)

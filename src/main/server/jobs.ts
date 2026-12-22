@@ -53,6 +53,11 @@ export function getServerJob(id: string): ServerJobView | null {
   return jobs.find((job) => job.id === id) ?? null
 }
 
+/** Newest job first. The phone uses this list to resume a download. */
+export function listServerJobs(): ServerJobView[] {
+  return jobs.map((job) => ({ ...job, trackIds: job.trackIds ? [...job.trackIds] : undefined }))
+}
+
 export function startServerJob(
   url: string
 ): { ok: true; job: ServerJobView } | { ok: false; status: number; error: string } {

@@ -2,17 +2,34 @@ import { useState } from 'react'
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { syncIcon } from '../../../src/shared/syncQueue'
 import { CoverThumb } from '../CoverThumb'
-import { filterPhoneTracks } from '../phoneTracks'
+import { filterPhoneTracks, pickRandomPhoneTrack } from '../phoneTracks'
 import { pkNative } from '../native'
+import { pullRefreshControl } from '../PullRefresh'
+import { RandomGlowButton } from '../RandomGlowButton'
 import { usePhoneSession } from '../usePhoneSession'
 import { ui } from '../theme/ui'
 import { colors } from '../theme/tokens'
 
 export function PhoneScreen() {
-  const { state, busy, onSyncAll, addToMix, setMessage } = usePhoneSession()
+  const { state, busy, pullRefreshing, onSyncAll, onRefreshPhone, addToMix, setMessage } = usePhoneSession()
   const [filter, setFilter] = useState('')
   const tracks = filterPhoneTracks(state.tracks, filter)
   const emptyLabel = state.tracks.length === 0 ? 'No tracks on this phone yet.' : 'No tracks match.'
+
+  const openTrack = (filePath: string) => {
+    void pkNative()
+      ?.openFile(filePath)
+      .catch((error: unknown) => {
+        setMessage(error instanceof Error ? error.message : 'Could not open the track.')
+      })
+  }
+
+  const onRandomizer = () => {
+    const track = pickRandomPhoneTrack(tracks)
+    if (!track) return
+    openTrack(track.filePath)
+  }
+
   return (
     <View style={ui.screen}>
       <TextInput
@@ -32,26 +49,20 @@ export function PhoneScreen() {
       >
         <Text style={ui.buttonText}>{busy ? 'Syncing...' : 'Sync all tracks'}</Text>
       </Pressable>
+      <RandomGlowButton label="RANDOMIZER" disabled={tracks.length === 0} onPress={onRandomizer} />
       <FlatList
         style={ui.grow}
+        contentContainerStyle={ui.refreshList}
         data={tracks}
         keyExtractor={(item) => item.trackId}
+        refreshControl={pullRefreshControl(pullRefreshing, () => void onRefreshPhone(), 'Refresh Phone')}
         ListEmptyComponent={function EmptyTracks() {
           return <Text style={ui.label}>{emptyLabel}</Text>
         }}
         renderItem={({ item }) => (
           <View style={ui.track}>
             <CoverThumb trackId={item.trackId} />
-            <Pressable
-              style={ui.trackText}
-              onPress={() => {
-                void pkNative()
-                  ?.openFile(item.filePath)
-                  .catch((error: unknown) => {
-                    setMessage(error instanceof Error ? error.message : 'Could not open the track.')
-                  })
-              }}
-            >
+            <Pressable style={ui.trackText} onPress={() => openTrack(item.filePath)}>
               <View style={ui.row}>
                 <View style={[ui.dot, syncIcon(item.syncState) === 'green' ? ui.synced : ui.unsynced]} />
                 <View style={ui.trackText}>

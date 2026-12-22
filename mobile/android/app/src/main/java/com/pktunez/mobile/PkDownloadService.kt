@@ -1,5 +1,6 @@
 package com.pktunez.mobile
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -165,6 +166,7 @@ internal object ReadyNotice {
   const val NOTIFICATION_ID = 4102
 
   fun show(context: Context, title: String, body: String): Boolean {
+    if (appIsOpen()) return true
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel = NotificationChannel(
@@ -196,5 +198,11 @@ internal object ReadyNotice {
     } catch (_: SecurityException) {
       false
     }
+  }
+
+  private fun appIsOpen(): Boolean {
+    val info = ActivityManager.RunningAppProcessInfo()
+    ActivityManager.getMyMemoryState(info)
+    return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
   }
 }

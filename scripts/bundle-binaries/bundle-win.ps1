@@ -24,6 +24,11 @@ $launcher = Join-Path $scriptDir 'scdl_launcher.py'
 # can solve YouTube's JS challenges for age-restricted / signed content.
 $denoVersion = 'v2.9.1'
 
+# Same pinned ffmpeg-static release that the macOS bundler uses. The previous
+# rolling zip host returned HTTP 503 on the Windows release runner.
+$ffmpegTag = 'b6.1.1'
+$ffmpegAsset = 'ffmpeg-win32-x64.gz'
+
 # Oldest embedded yt-dlp we are willing to ship, as a release date.
 #
 # This is a floor, deliberately not an exact pin. YouTube breaks whichever player
@@ -44,6 +49,21 @@ function Expand-ZipFile([string]$ZipPath, [string]$Destination) {
   New-Item -ItemType Directory -Path $Destination | Out-Null
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [System.IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $Destination)
+}
+
+# curl.exe retries transient HTTP errors. Invoke-WebRequest stops on the first 503.
+function Save-RemoteFile([string]$Uri, [string]$OutFile) {
+  $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+  if (-not $curl) {
+    throw "curl.exe is required to download $Uri"
+  }
+  & curl.exe -fsSL --retry 5 --retry-delay 2 --retry-all-errors -o $OutFile $Uri
+  if ($LASTEXITCODE -ne 0) {
+    throw "Download failed with exit code ${LASTEXITCODE}: $Uri"
+  }
+  if (-not (Test-Path $OutFile) -or ((Get-Item $OutFile).Length -le 0)) {
+    throw "Download wrote an empty file: $OutFile"
+  }
 }
 
 Write-Host "PK-Tunez Windows binary bundler"
@@ -94,21 +114,25 @@ Write-Host "`n[3/6] Building scdl.exe with PyInstaller..."
 
 Copy-Item (Join-Path $workDir 'dist\scdl.exe') (Join-Path $outDir 'scdl.exe') -Force
 
-# 4. Download static ffmpeg.
-Write-Host "`n[4/6] Downloading static ffmpeg..."
-$ffmpegZip = Join-Path $workDir 'ffmpeg.zip'
-$ffmpegUrl = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
-Invoke-WebRequest -Uri $ffmpegUrl -OutFile $ffmpegZip
-$ffmpegExtract = Join-Path $workDir 'ffmpeg'
-Expand-ZipFile $ffmpegZip $ffmpegExtract
-$ffmpegExe = Get-ChildItem -Path $ffmpegExtract -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1
-Copy-Item $ffmpegExe.FullName (Join-Path $outDir 'ffmpeg.exe') -Force
+# 4. Download a static ffmpeg from the pinned ffmpeg-static GitHub release.
+Write-Host "`n[4/6] Downloading static ffmpeg $ffmpegTag..."
+$ffmpegGz = Join-Path $workDir 'ffmpeg.gz'
+$ffmpegUrl = "https://github.com/eugeneware/ffmpeg-static/releases/download/$ffmpegTag/$ffmpegAsset"
+$ffmpegOut = Join-Path $outDir 'ffmpeg.exe'
+Save-RemoteFile $ffmpegUrl $ffmpegGz
+& $py -c "import gzip, shutil, sys; src = gzip.open(sys.argv[1], 'rb'); dst = open(sys.argv[2], 'wb'); shutil.copyfileobj(src, dst); dst.close(); src.close()" $ffmpegGz $ffmpegOut
+if ($LASTEXITCODE -ne 0) {
+  throw "Failed to decompress $ffmpegGz"
+}
+if (-not (Test-Path $ffmpegOut) -or ((Get-Item $ffmpegOut).Length -le 0)) {
+  throw "ffmpeg.exe is missing after decompress"
+}
 
 # 5. Download pinned Deno (x64) — yt-dlp's JS runtime for YouTube challenges.
 Write-Host "`n[5/6] Downloading Deno $denoVersion (x64)..."
 $denoZip = Join-Path $workDir 'deno.zip'
 $denoUrl = "https://github.com/denoland/deno/releases/download/$denoVersion/deno-x86_64-pc-windows-msvc.zip"
-Invoke-WebRequest -Uri $denoUrl -OutFile $denoZip
+Save-RemoteFile $denoUrl $denoZip
 $denoExtract = Join-Path $workDir 'deno'
 Expand-ZipFile $denoZip $denoExtract
 $denoExe = Get-ChildItem -Path $denoExtract -Recurse -Filter 'deno.exe' | Select-Object -First 1
@@ -179,6 +203,17 @@ if ($denoExit -ne 0) {
   throw "deno.exe --version failed (exit $denoExit)"
 }
 Write-Host "deno.exe OK ($(($denoOut -split "`n")[0].Trim()))"
+
+# Verify the bundled ffmpeg runs.
+$ErrorActionPreference = 'Continue'
+$ffmpegVersionOut = (& $ffmpegOut -version 2>&1 | Out-String)
+$ffmpegExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEAP
+if ($ffmpegExit -ne 0) {
+  Write-Host $ffmpegVersionOut
+  throw "ffmpeg.exe -version failed (exit $ffmpegExit)"
+}
+Write-Host "ffmpeg.exe OK ($(($ffmpegVersionOut -split "`n")[0].Trim()))"
 
 Write-Host "`nDone. Binaries written to $outDir"
 Write-Host "Cleaning up work dir..."

@@ -106,6 +106,10 @@ export interface ServerJobView {
   trackIds?: string[]
 }
 
+export interface JobListResponse {
+  jobs: ServerJobView[]
+}
+
 export interface ApiError {
   error: string
 }

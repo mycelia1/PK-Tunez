@@ -16,6 +16,7 @@ import {
   nextQueued,
   requeueAfterReconnect,
   syncAllTracks,
+  syncQueuedTracks,
   syncIcon,
   trackAfterDownload,
   type PhoneTrack
@@ -145,6 +146,36 @@ test('sync all uploads grey tracks and continues after one failure', async () =>
   assert.equal(result.tracks.find((track) => track.trackId === 'bad')?.error, 'offline')
 })
 
+test('queued retry uploads queued tracks and leaves a local track local', async () => {
+  const base: PhoneTrack = {
+    trackId: 'song',
+    title: 'Song',
+    artist: 'Ness',
+    url: 'https://youtu.be/1',
+    source: 'youtube',
+    fileName: 'Song.m4a',
+    filePath: '/music/Song.m4a',
+    sizeBytes: 4,
+    syncState: 'local',
+    addedAt: 1
+  }
+  const uploaded: string[] = []
+  const result = await syncQueuedTracks(
+    [
+      { ...base, trackId: 'queued', syncState: 'queued' },
+      { ...base, trackId: 'local' },
+      { ...base, trackId: 'failed', syncState: 'failed', error: 'offline' }
+    ],
+    async (track) => {
+      uploaded.push(track.trackId)
+    }
+  )
+  assert.deepEqual(uploaded, ['queued'])
+  assert.equal(result.synced, 1)
+  assert.equal(result.tracks.find((track) => track.trackId === 'local')?.syncState, 'local')
+  assert.equal(result.tracks.find((track) => track.trackId === 'failed')?.syncState, 'failed')
+})
+
 test('the sync server pairs, stores an upload, skips a duplicate, and serves a byte range', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pk-tunez-srv-'))
   const downloadDir = join(dir, 'music')
@@ -259,6 +290,60 @@ test('the sync server pairs, stores an upload, skips a duplicate, and serves a b
     assert.equal(file.status, 206)
     const slice = Buffer.from(await file.arrayBuffer())
     assert.equal(slice.toString('utf8'), bytes.subarray(0, 4).toString('utf8'))
+  } finally {
+    await server.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('the sync server lists download jobs for a paired phone', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pk-tunez-jobs-'))
+  const downloadDir = join(dir, 'music')
+  const devices = new DeviceStore(join(dir, 'devices.json'))
+  const jobs = [
+    {
+      id: 'job-run',
+      url: 'https://youtu.be/abc',
+      status: 'running' as const,
+      message: 'Downloading on the home server.',
+      startedAt: 2
+    }
+  ]
+  const server = await startSyncServer({
+    port: 0,
+    host: '127.0.0.1',
+    version: 'test',
+    devices,
+    downloadDir,
+    getHistory: () => [],
+    addTrack: () => undefined,
+    readArchiveIds: () => new Set(),
+    appendArchiveId: () => undefined,
+    fingerprintFile: async () => null,
+    listJobs: () => jobs,
+    getJob: (id) => jobs.find((job) => job.id === id) ?? null
+  })
+  const base = `http://127.0.0.1:${server.port}`
+  try {
+    assert.equal((await fetch(`${base}/api/v1/downloads`)).status, 401)
+    const code = devices.issueCode().code
+    const paired = await fetch(`${base}/api/v1/pair`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, name: 'Pixel' })
+    })
+    const token = ((await paired.json()) as { token: string }).token
+    const listed = await fetch(`${base}/api/v1/downloads`, {
+      headers: { authorization: `Bearer ${token}` }
+    })
+    assert.equal(listed.status, 200)
+    const body = (await listed.json()) as { jobs: Array<{ id: string; status: string }> }
+    assert.equal(body.jobs[0]?.id, 'job-run')
+    assert.equal(body.jobs[0]?.status, 'running')
+    const one = await fetch(`${base}/api/v1/downloads/job-run`, {
+      headers: { authorization: `Bearer ${token}` }
+    })
+    assert.equal(one.status, 200)
   } finally {
     await server.close()
     rmSync(dir, { recursive: true, force: true })

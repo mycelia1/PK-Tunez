@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { MixTracks } from '../MixTracks'
+import { pullRefreshControl } from '../PullRefresh'
 import { usePhoneSession } from '../usePhoneSession'
 import { ui } from '../theme/ui'
 import { colors } from '../theme/tokens'
@@ -17,6 +18,8 @@ export function MixScreen() {
     setMixDrag,
     setMessage,
     refreshMixes,
+    pullRefreshing,
+    onRefreshMix,
     reorderMix,
     removeFromMix,
     createMix,
@@ -47,9 +50,13 @@ export function MixScreen() {
       </View>
       <FlatList
         style={ui.grow}
+        contentContainerStyle={ui.refreshList}
         data={mixes?.mixes ?? []}
         keyExtractor={(item) => item.id}
         scrollEnabled={!mixDrag}
+        refreshControl={
+          mixDrag ? undefined : pullRefreshControl(pullRefreshing, () => void onRefreshMix(), 'Refresh Mix')
+        }
         renderItem={({ item }) => (
           <View>
             <Pressable onPress={() => setOpenMixId(item.id)}>

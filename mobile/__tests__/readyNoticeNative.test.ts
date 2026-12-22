@@ -23,6 +23,7 @@ test('the Android progress notice stays, and the finished notice uses another id
   expect(service).toContain('NOTIFICATION_ID = 4102')
   expect(moduleSource).toContain('fun notifyReady')
   expect(moduleSource).toContain('ReadyNotice.show')
+  expect(service).toContain('IMPORTANCE_FOREGROUND')
 })
 
 test('iOS posts a local notice without a push service', () => {
@@ -31,6 +32,7 @@ test('iOS posts a local notice without a push service', () => {
   expect(swift).toContain('identifier: "pk-ready"')
   expect(bridge).toContain('notifyReady:')
   expect(appDelegate).toContain('UNUserNotificationCenter.current().delegate = self')
+  expect(appDelegate).toContain('completionHandler([])')
   expect(swift).not.toContain('Firebase')
   expect(swift).not.toContain('Expo')
   expect(plist).not.toContain('remote-notification')

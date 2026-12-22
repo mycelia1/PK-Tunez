@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { ActivityIndicator, BackHandler, FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { CoverThumb } from '../CoverThumb'
+import { pullRefreshControl } from '../PullRefresh'
 import { RandomGlowButton } from '../RandomGlowButton'
 import { randomDownloadLabel } from '../libraryNav'
 import { usePhoneSession } from '../usePhoneSession'
@@ -20,6 +21,7 @@ export function LibraryScreen() {
     pullingId,
     searching,
     busy,
+    pullRefreshing,
     searchMode,
     loadPage,
     loadMore,
@@ -30,7 +32,8 @@ export function LibraryScreen() {
     showParentFolder,
     openFolder,
     handleLibraryBack,
-    addToMix
+    addToMix,
+    onRefreshLibrary
   } = usePhoneSession()
 
   useFocusEffect(
@@ -79,8 +82,10 @@ export function LibraryScreen() {
       ) : null}
       <FlatList
         style={ui.grow}
+        contentContainerStyle={ui.refreshList}
         data={results}
         keyExtractor={(item) => item.trackId}
+        refreshControl={pullRefreshControl(pullRefreshing, () => void onRefreshLibrary(), 'Refresh Library')}
         ListHeaderComponent={function FolderHeader() {
           return (
             <View>

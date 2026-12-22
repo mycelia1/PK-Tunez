@@ -1,4 +1,4 @@
-import { PermissionsAndroid, Platform } from 'react-native'
+import { AppState, PermissionsAndroid, Platform } from 'react-native'
 import { pkNative } from './native'
 
 /** One local notice after a download saves tracks. A count of zero posts nothing. */
@@ -10,9 +10,15 @@ export function readyToPlayNotice(count: number, title = ''): { title: string; b
   return { title: 'Ready to play', body: `${count} tracks are ready to play.` }
 }
 
+/** Post the ready notice only when the app is not in the foreground. */
+export function shouldPostReadyNotice(appState: string | null | undefined): boolean {
+  return appState !== 'active'
+}
+
 export async function notifyReadyToPlay(count: number, title = ''): Promise<void> {
   const notice = readyToPlayNotice(count, title)
   if (!notice) return
+  if (!shouldPostReadyNotice(AppState.currentState)) return
   const native = pkNative()
   if (!native?.notifyReady) return
   if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {

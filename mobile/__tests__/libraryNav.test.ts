@@ -1,15 +1,13 @@
 import { randomDownloadLabel, randomScope, randomTrackQuery, trackInScope } from '../src/libraryNav'
 
 test('the random button names the current folder or search', () => {
-  expect(randomDownloadLabel({ folderPath: '', searchActive: false })).toBe('Download random song')
+  expect(randomDownloadLabel({ folderPath: '', searchActive: false })).toBe('RANDOMIZER')
   expect(randomDownloadLabel({ folderPath: 'Lunatik Nation', searchActive: false })).toBe(
-    'Download random track from this folder'
+    'RANDOMIZE FROM THIS FOLDER'
   )
-  expect(randomDownloadLabel({ folderPath: '', searchActive: true })).toBe(
-    'Download random track from these results'
-  )
+  expect(randomDownloadLabel({ folderPath: '', searchActive: true })).toBe('RANDOMIZE FROM RESULTS')
   expect(randomDownloadLabel({ folderPath: 'Lunatik Nation', searchActive: true })).toBe(
-    'Download random track from this folder'
+    'RANDOMIZE FROM THIS FOLDER'
   )
 })
 

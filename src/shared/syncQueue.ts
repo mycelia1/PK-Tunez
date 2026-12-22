@@ -64,13 +64,13 @@ export function markFailed(tracks: PhoneTrack[], trackId: string, error: string)
   )
 }
 
-/** Upload every track the home server does not have yet. One failure does not stop the rest. */
-export async function syncAllTracks(
+async function uploadMatching(
   tracks: PhoneTrack[],
+  match: (track: PhoneTrack) => boolean,
   upload: (track: PhoneTrack) => Promise<void>,
   onUpdate?: (tracks: PhoneTrack[]) => void | Promise<void>
 ): Promise<{ tracks: PhoneTrack[]; synced: number; failed: number }> {
-  const pending = tracks.filter((track) => track.syncState !== 'synced')
+  const pending = tracks.filter(match)
   let current = tracks
   let synced = 0
   let failed = 0
@@ -88,6 +88,24 @@ export async function syncAllTracks(
     await onUpdate?.(current)
   }
   return { tracks: current, synced, failed }
+}
+
+/** Upload every track the home server does not have yet. One failure does not stop the rest. */
+export async function syncAllTracks(
+  tracks: PhoneTrack[],
+  upload: (track: PhoneTrack) => Promise<void>,
+  onUpdate?: (tracks: PhoneTrack[]) => void | Promise<void>
+): Promise<{ tracks: PhoneTrack[]; synced: number; failed: number }> {
+  return uploadMatching(tracks, (track) => track.syncState !== 'synced', upload, onUpdate)
+}
+
+/** Upload tracks that Auto-sync already queued. A local track stays local. */
+export async function syncQueuedTracks(
+  tracks: PhoneTrack[],
+  upload: (track: PhoneTrack) => Promise<void>,
+  onUpdate?: (tracks: PhoneTrack[]) => void | Promise<void>
+): Promise<{ tracks: PhoneTrack[]; synced: number; failed: number }> {
+  return uploadMatching(tracks, (track) => track.syncState === 'queued', upload, onUpdate)
 }
 
 /**

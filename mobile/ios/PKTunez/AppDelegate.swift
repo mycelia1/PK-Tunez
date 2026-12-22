@@ -16,6 +16,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
+    if UIApplication.shared.applicationState == .active {
+      completionHandler([])
+      return
+    }
     completionHandler([.banner, .list, .sound])
   }
 }

@@ -86,6 +86,7 @@ test('an unpaired iPhone cannot download', async () => {
 
 test('iPhone falls back to a server download and marks the file green', async () => {
   const pulled: string[] = []
+  const started: string[] = []
   const tracks = await downloadLink('https://youtu.be/abc', {
     platform: 'ios',
     autoSync: true,
@@ -106,6 +107,9 @@ test('iPhone falls back to a server download and marks the file green', async ()
       message: 'Downloading',
       startedAt: 1
     }),
+    onJobStarted: (job) => {
+      started.push(job.id)
+    },
     waitJob: async () => ({
       id: 'job1',
       url: 'https://youtu.be/abc',
@@ -120,6 +124,7 @@ test('iPhone falls back to a server download and marks the file green', async ()
     }
   })
   assert.deepEqual(pulled, ['abc'])
+  assert.deepEqual(started, ['job1'])
   assert.equal(tracks[0].syncState, 'synced')
   assert.equal(tracks[0].trackId, 'abc')
 })
