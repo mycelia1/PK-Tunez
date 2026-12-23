@@ -755,48 +755,17 @@ test('Get refresh resumes a running download job', async () => {
   expect(treeText()).toContain('Downloading on the home server.')
 })
 
-function themeOption(label: string) {
-  return renderer!.root.find((node) => node.props?.accessibilityLabel === label)
-}
-
-test('shows Theme and the three looks in the menu', async () => {
+test('loads saved phone tracks when library.json still has a leftover theme field', async () => {
+  nativeMocks().readText.mockImplementation(async () =>
+    JSON.stringify({ ...pairedLibrary, theme: 'forsyth' })
+  )
   await renderApp()
-  await openMenu()
-  const tree = treeText()
-  expect(tree).toContain('Theme')
-  expect(tree).toContain('Forsyth (Cyber)')
-  expect(tree).toContain('EarthBound (SNES)')
-  expect(tree).toContain('Donkey Kong Country (SNES)')
-})
-
-test('starts on the Forsyth theme', async () => {
-  await renderApp()
-  await openMenu()
-  expect(themeOption('Forsyth (Cyber)').props.accessibilityState.selected).toBe(true)
-  expect(themeOption('EarthBound (SNES)').props.accessibilityState.selected).toBe(false)
-  expect(themeOption('Donkey Kong Country (SNES)').props.accessibilityState.selected).toBe(false)
-})
-
-test('saves EarthBound when that theme is chosen', async () => {
-  await renderApp()
-  await openMenu()
   await ReactTestRenderer.act(async () => {
-    themeOption('EarthBound (SNES)').props.onPress()
+    pressTab('Phone')
   })
   await flushUi()
-  expect(themeOption('EarthBound (SNES)').props.accessibilityState.selected).toBe(true)
-  expect(nativeMocks().writeText).toHaveBeenCalledWith(
-    'library.json',
-    expect.stringContaining('"theme":"earthbound"')
-  )
-})
-
-test('loads a saved EarthBound theme on launch', async () => {
-  nativeMocks().readText.mockImplementation(async () => JSON.stringify({ theme: 'earthbound' }))
-  await renderApp()
-  await openMenu()
-  expect(themeOption('EarthBound (SNES)').props.accessibilityState.selected).toBe(true)
-  expect(themeOption('Forsyth (Cyber)').props.accessibilityState.selected).toBe(false)
+  expect(treeText()).toContain('Snowman')
+  expect(treeText()).toContain('Local Song')
 })
 
 const pairedDebugLibrary = {

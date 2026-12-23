@@ -2,13 +2,11 @@ import { FlatList, Pressable, Switch, Text, TextInput, View } from 'react-native
 import { downloadStatusLabel, readDownloadHistory } from '../downloadHistory'
 import { pullRefreshControl } from '../PullRefresh'
 import { usePhoneSession } from '../usePhoneSession'
-import { useUi } from '../theme/ui'
-import { useAppTheme } from '../theme/ThemeContext'
+import { ui } from '../theme/ui'
+import { colors } from '../theme/tokens'
 
 export function GetScreen() {
   const { url, setUrl, busy, pullRefreshing, onDownload, onRefreshGet, state, persist } = usePhoneSession()
-  const ui = useUi()
-  const { colors } = useAppTheme()
   const downloads = readDownloadHistory(state.downloads)
   return (
     <View style={ui.screen}>

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { PhoneMixTrack } from '../../src/shared/serverProtocol'
 import { moveItem } from '../../src/shared/moveItem'
 import { CoverThumb } from './CoverThumb'
-import { useAppTheme } from './theme/ThemeContext'
+import { colors, fonts } from './theme/tokens'
 
 const ROW = 48
 
@@ -25,8 +25,6 @@ export function MixTracks({ tracks, onCommit, onRemove, onDragChange }: MixTrack
   const suppressRemove = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
-  const { colors, fonts } = useAppTheme()
-  const styles = makeStyles(colors, fonts)
 
   useEffect(() => {
     if (lifted.current) return
@@ -111,21 +109,16 @@ export function MixTracks({ tracks, onCommit, onRemove, onDragChange }: MixTrack
   )
 }
 
-function makeStyles(
-  colors: ReturnType<typeof useAppTheme>['colors'],
-  fonts: ReturnType<typeof useAppTheme>['fonts']
-) {
-  return StyleSheet.create({
-    track: {
-      alignItems: 'center',
-      borderBottomColor: colors.cardBorder,
-      borderBottomWidth: 1,
-      flexDirection: 'row',
-      gap: 10,
-      minHeight: ROW
-    },
-    lifted: { backgroundColor: colors.muted },
-    trackText: { color: colors.papaya, flex: 1, fontFamily: fonts.bodyMedium, fontSize: 16 },
-    link: { color: colors.teal, fontFamily: fonts.bodySemi, fontSize: 15 }
-  })
-}
+const styles = StyleSheet.create({
+  track: {
+    alignItems: 'center',
+    borderBottomColor: colors.cardBorder,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: 10,
+    minHeight: ROW
+  },
+  lifted: { backgroundColor: colors.muted },
+  trackText: { color: colors.papaya, flex: 1, fontFamily: fonts.bodyMedium, fontSize: 16 },
+  link: { color: colors.teal, fontFamily: fonts.bodySemi, fontSize: 15 }
+})

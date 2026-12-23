@@ -1,10 +1,10 @@
 import type { PairingTicket, ServerStatus } from './serverProtocol'
 import type { PhoneReport } from './phoneReport'
-import type { UiTheme } from './uiTheme'
 
 export type DownloadMode = 'uploads' | 'all' | 'likes' | 'playlists' | 'single'
 
-export type { UiTheme }
+/** Visual / audio skin for the renderer UI. */
+export type UiTheme = 'earthbound' | 'dk64'
 
 /** Browser profile yt-dlp reads cookies from for YouTube auth (age-gated, private, etc.). */
 export type YouTubeCookiesBrowser = 'chrome' | 'edge' | 'firefox'
@@ -14,7 +14,7 @@ export interface AppSettings {
   authToken: string
   downloadDir: string
   archivePath: string
-  /** UI theme id — forsyth (default), earthbound, or dk64. */
+  /** UI theme id — earthbound (default) or dk64. */
   theme: UiTheme
   soundEnabled: boolean
   limitTrackLength: boolean

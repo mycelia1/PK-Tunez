@@ -1,11 +1,6 @@
 @import './variables.css';
 @import '@fontsource/press-start-2p/400.css';
 @import '@fontsource/vt323/400.css';
-@import '@fontsource/orbitron/400.css';
-@import '@fontsource/orbitron/600.css';
-@import '@fontsource/rajdhani/400.css';
-@import '@fontsource/rajdhani/500.css';
-@import '@fontsource/rajdhani/600.css';
 
 *,
 *::before,
@@ -38,16 +33,6 @@ body {
   background-repeat: repeat;
 }
 
-[data-theme='forsyth'] body {
-  background-image: var(
-    --bg-image,
-    linear-gradient(rgba(0, 234, 255, 0.14) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 234, 255, 0.14) 1px, transparent 1px)
-  );
-  background-size: var(--bg-size, 48px 48px, 48px 48px);
-  background-position: var(--bg-position, 0 0, 0 0);
-}
-
 button,
 input,
 select {
@@ -67,7 +52,7 @@ button {
 
 .eb-panel--sky {
   background: var(--eb-sky);
-  color: var(--on-sky);
+  color: var(--eb-dialog-bg);
 }
 
 .eb-title {
@@ -135,7 +120,7 @@ button {
 
 .eb-button--secondary {
   background: var(--eb-sky);
-  color: var(--on-sky);
+  color: var(--eb-dialog-bg);
 }
 
 [data-theme='dk64'] .eb-button--secondary {
@@ -144,59 +129,6 @@ button {
 
 [data-theme='dk64'] .eb-button--secondary:hover:not(:disabled) {
   background: var(--btn-green-hover);
-}
-
-[data-theme='forsyth'] .eb-panel,
-[data-theme='forsyth'] .eb-input,
-[data-theme='forsyth'] .eb-button {
-  border-color: var(--border-line);
-}
-
-[data-theme='forsyth'] .eb-button {
-  background: #080510;
-  color: var(--eb-yellow);
-  box-shadow: none;
-  letter-spacing: 0.12em;
-}
-
-[data-theme='forsyth'] .eb-button:hover:not(:disabled) {
-  background: #110b1e;
-  color: var(--eb-pink);
-  box-shadow: 0 0 12px rgba(0, 234, 255, 0.35);
-}
-
-[data-theme='forsyth'] .eb-button:active:not(:disabled) {
-  box-shadow: none;
-}
-
-[data-theme='forsyth'] .eb-button--secondary {
-  background: var(--eb-dialog-bg);
-  color: var(--eb-yellow);
-}
-
-[data-theme='forsyth'] .eb-button--secondary:hover:not(:disabled) {
-  background: #181127;
-  color: var(--eb-pink);
-}
-
-[data-theme='forsyth'] .eb-input:focus {
-  outline-color: var(--eb-yellow);
-}
-
-[data-theme='forsyth'] .psychic-signal__mode {
-  border-width: var(--border-thick);
-}
-
-[data-theme='forsyth'] .psychic-signal__mode:hover:not(:disabled),
-[data-theme='forsyth'] .psychic-signal__mode--active,
-[data-theme='forsyth'] .psychic-signal__source-badge--soundcloud,
-[data-theme='forsyth'] .psychic-signal__source-badge--youtube {
-  color: #080510;
-}
-
-[data-theme='forsyth'] .psychic-signal__mode:hover:not(:disabled) .psychic-signal__mode-hint,
-[data-theme='forsyth'] .psychic-signal__mode--active .psychic-signal__mode-hint {
-  color: #080510;
 }
 
 .eb-button--danger {

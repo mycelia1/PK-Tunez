@@ -1,8 +1,8 @@
 # PK-Tunez themes — drop-in asset guide
 
-The UI supports three themes: **forsyth** (default), **earthbound**, and **dk64**.
+The UI supports two themes: **earthbound** (default) and **dk64**.
 
-Toggle in **PSI Menu / Cranky's Menu → Theme**. Colors swap immediately. Forsyth keeps EarthBound copy, sprites, and sounds. DK64 images/SFX appear as soon as you drop files in the folders below and restart the app (or re-run `npm run dev`).
+Toggle in **PSI Menu / Cranky's Menu → Theme**. Colors and copy swap immediately; images/SFX appear as soon as you drop files in the folders below and restart the app (or re-run `npm run dev`).
 
 ---
 
@@ -69,7 +69,7 @@ Drop any number of `.wav` / `.mp3` tracks. One is picked at random (shuffled que
 | Concern | File |
 |---------|------|
 | UI strings per theme | `src/renderer/src/theme/themes.ts` → `THEME_COPY` |
-| Palette / fonts / radii | `src/renderer/src/theme/variables.css` → `[data-theme='forsyth']`, `[data-theme='earthbound']`, `[data-theme='dk64']` |
+| Palette / fonts / radii | `src/renderer/src/theme/variables.css` → `[data-theme='dk64']` |
 | Window splash color | `src/main/index.ts` → `THEME_WINDOW_BG` |
 
 After adding image/SFX files, restart the Vite/Electron process so `import.meta.glob` picks them up.

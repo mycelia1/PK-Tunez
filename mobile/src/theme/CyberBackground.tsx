@@ -1,15 +1,11 @@
 import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg'
-import { useAppTheme } from './ThemeContext'
+import { colors } from './tokens'
 
-/** Static field. Forsyth draws the cyan grid. Other themes use a solid fill. */
+/** Static ink field and cyan grid. Scan lines stay off. */
 export function CyberBackground() {
-  const { colors, grid } = useAppTheme()
-  if (!grid) {
-    return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
-  }
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg height="100%" width="100%">
         <Defs>
           <Pattern height={48} id="pkGrid" patternUnits="userSpaceOnUse" width={48}>

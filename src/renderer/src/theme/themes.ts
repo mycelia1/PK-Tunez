@@ -1,16 +1,19 @@
 import type { UiTheme } from '../../../shared/types'
-import { isUiTheme, THEME_LABELS, UI_THEMES } from '../../../shared/uiTheme'
 
 import earthboundLogo from '@assets/images/pktunez.png'
 import earthboundDownloading from '@assets/images/sprites/nesswalking.gif'
 import earthboundComplete from '@assets/images/sprites/nesspeacesign.webp'
 import earthboundError from '@assets/images/sprites/struttinevilmushroom1.webp'
 
-export { isUiTheme, THEME_LABELS, UI_THEMES }
+export const UI_THEMES: UiTheme[] = ['earthbound', 'dk64']
+
+export const THEME_LABELS: Record<UiTheme, string> = {
+  earthbound: 'EarthBound (SNES)',
+  dk64: 'Donkey Kong Country (SNES)'
+}
 
 /** Window / splash background colors keyed by theme (main process). */
 export const THEME_WINDOW_BG: Record<UiTheme, string> = {
-  forsyth: '#0b0613',
   earthbound: '#4d8cff',
   dk64: '#2d6b3a'
 }
@@ -104,12 +107,12 @@ const DK64_SPRITES: ThemeSprites = {
 }
 
 export const THEME_SPRITES: Record<UiTheme, ThemeSprites> = {
-  forsyth: EARTHBOUND_SPRITES,
   earthbound: EARTHBOUND_SPRITES,
   dk64: DK64_SPRITES
 }
 
-const EARTHBOUND_COPY: ThemeCopy = {
+export const THEME_COPY: Record<UiTheme, ThemeCopy> = {
+  earthbound: {
     titleEyebrow: 'SoundCloud Downloader Utility',
     titleSubtitle: 'Companion PC Program v1.0 • Onett Data Recovery Dept.',
     signalLabel: 'Enter Psychic Signal',
@@ -134,11 +137,7 @@ const EARTHBOUND_COPY: ThemeCopy = {
     tipPrefix: 'PSI Tip',
     statusWait: 'WAIT',
     statusOwned: 'OWNED'
-}
-
-export const THEME_COPY: Record<UiTheme, ThemeCopy> = {
-  forsyth: EARTHBOUND_COPY,
-  earthbound: EARTHBOUND_COPY,
+  },
   dk64: {
     titleEyebrow: 'SoundCloud Downloader Utility',
     titleSubtitle: 'SNES Cart Companion v1.0 • DK Isles Sound Archive',
@@ -165,6 +164,10 @@ export const THEME_COPY: Record<UiTheme, ThemeCopy> = {
     statusWait: 'WAIT',
     statusOwned: 'OWNED'
   }
+}
+
+export function isUiTheme(value: unknown): value is UiTheme {
+  return value === 'earthbound' || value === 'dk64'
 }
 
 export function applyDocumentTheme(theme: UiTheme): void {

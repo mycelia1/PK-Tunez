@@ -6,8 +6,8 @@ import { pullRefreshControl } from '../PullRefresh'
 import { RandomGlowButton } from '../RandomGlowButton'
 import { randomDownloadLabel } from '../libraryNav'
 import { usePhoneSession } from '../usePhoneSession'
-import { useUi } from '../theme/ui'
-import { useAppTheme } from '../theme/ThemeContext'
+import { ui } from '../theme/ui'
+import { colors } from '../theme/tokens'
 
 export function LibraryScreen() {
   const {
@@ -35,8 +35,6 @@ export function LibraryScreen() {
     addToMix,
     onRefreshLibrary
   } = usePhoneSession()
-  const ui = useUi()
-  const { colors } = useAppTheme()
 
   useFocusEffect(
     useCallback(() => {

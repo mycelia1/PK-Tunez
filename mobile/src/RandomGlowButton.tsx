@@ -10,8 +10,7 @@ import Animated, {
   withTiming
 } from 'react-native-reanimated'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { useUi } from './theme/ui'
-import { useAppTheme } from './theme/ThemeContext'
+import { ui } from './theme/ui'
 import { colors } from './theme/tokens'
 
 export const randomGlowStops = [
@@ -31,14 +30,6 @@ export function RandomGlowButton({
   onPress: () => void
 }) {
   const pulse = useSharedValue(0)
-  const ui = useUi()
-  const { colors: palette } = useAppTheme()
-  const styles = makeStyles(palette)
-  const glowStops = [
-    { offset: '0', color: palette.teal },
-    { offset: '0.5', color: palette.tangerine },
-    { offset: '1', color: palette.brandy }
-  ]
 
   useEffect(() => {
     pulse.value = withRepeat(
@@ -69,7 +60,7 @@ export function RandomGlowButton({
         <Svg height="100%" width="100%">
           <Defs>
             <LinearGradient id="randomGlow" x1="0" y1="0" x2="1" y2="1">
-              {glowStops.map((stop) => (
+              {randomGlowStops.map((stop) => (
                 <Stop key={stop.color} offset={stop.offset} stopColor={stop.color} />
               ))}
             </LinearGradient>
@@ -83,18 +74,16 @@ export function RandomGlowButton({
   )
 }
 
-function makeStyles(palette: ReturnType<typeof useAppTheme>['colors']) {
-  return StyleSheet.create({
-    button: {
-      alignItems: 'center',
-      backgroundColor: palette.ink,
-      borderColor: palette.buttonBorder,
-      borderWidth: 1,
-      justifyContent: 'center',
-      overflow: 'hidden',
-      paddingHorizontal: 16,
-      paddingVertical: 14
-    },
-    veil: { backgroundColor: palette.overlay }
-  })
-}
+const styles = StyleSheet.create({
+  button: {
+    alignItems: 'center',
+    backgroundColor: colors.ink,
+    borderColor: colors.buttonBorder,
+    borderWidth: 1,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    paddingHorizontal: 16,
+    paddingVertical: 14
+  },
+  veil: { backgroundColor: colors.overlay }
+})

@@ -5,7 +5,7 @@ import { MainTabs } from './MainTabs'
 import { MenuDrawer } from './MenuDrawer'
 import type { DrawerParamList, MainStackParamList } from './types'
 import { PairScreen } from '../screens/PairScreen'
-import { useAppTheme } from '../theme/ThemeContext'
+import { colors } from '../theme/tokens'
 
 const Drawer = createDrawerNavigator<DrawerParamList>()
 const Stack = createNativeStackNavigator<MainStackParamList>()
@@ -36,7 +36,6 @@ function MainStack() {
 }
 
 export function RootNavigator() {
-  const { colors } = useAppTheme()
   return (
     <Drawer.Navigator
       drawerContent={MenuDrawer}

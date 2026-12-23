@@ -8,7 +8,6 @@ import { startSyncHost, stopSyncHost } from './server/host'
 import { loadSettings } from './settings'
 
 const THEME_WINDOW_BG = {
-  forsyth: '#0b0613',
   earthbound: '#4d8cff',
   dk64: '#2d6b3a'
 } as const
@@ -73,7 +72,7 @@ function createWindow(): BrowserWindow {
     show: false,
     autoHideMenuBar: true,
     title: 'PK-Tunez',
-    backgroundColor: THEME_WINDOW_BG[theme] ?? THEME_WINDOW_BG.forsyth,
+    backgroundColor: THEME_WINDOW_BG[theme] ?? THEME_WINDOW_BG.earthbound,
     icon: existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

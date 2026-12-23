@@ -66,7 +66,6 @@ import {
   syncDebugUploadError
 } from './syncDebug'
 import { homeLanUrls } from '../../src/shared/homeLan'
-import { DEFAULT_UI_THEME, normalizeTheme, type UiTheme } from '../../src/shared/uiTheme'
 import {
   endpointsAfterPair,
   LAN_PROBE_MS,
@@ -78,7 +77,6 @@ import {
 export interface SavedState {
   autoSync: boolean
   saveDebugReports: boolean
-  theme: UiTheme
   serverUrl: string
   /** Private Wi-Fi addresses learned from the home server. */
   lan: string[]
@@ -96,7 +94,6 @@ export interface SavedState {
 const EMPTY: SavedState = {
   autoSync: true,
   saveDebugReports: false,
-  theme: DEFAULT_UI_THEME,
   serverUrl: '',
   lan: [],
   remote: '',
@@ -244,12 +241,11 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   mixNameRef.current = mixName
 
   const persist = useCallback(async (next: SavedState) => {
-    const saved = { ...next, theme: normalizeTheme(next.theme) }
-    stateRef.current = saved
-    setState(saved)
+    stateRef.current = next
+    setState(next)
     const native = pkNative()
     if (!native) return
-    await native.writeText('library.json', JSON.stringify(saved))
+    await native.writeText('library.json', JSON.stringify(next))
   }, [])
 
   const resolveSession = useCallback(
@@ -652,7 +648,6 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
             if (typeof saved.pendingJobId !== 'string') saved.pendingJobId = ''
             if (typeof saved.pendingJobUrl !== 'string') saved.pendingJobUrl = ''
             saved.downloads = readDownloadHistory(saved.downloads)
-            saved.theme = normalizeTheme(saved.theme)
             stateRef.current = saved
             setState(saved)
           } catch {

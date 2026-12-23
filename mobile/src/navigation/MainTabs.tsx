@@ -39,7 +39,7 @@ import { GetScreen } from '../screens/GetScreen'
 import { LibraryScreen } from '../screens/LibraryScreen'
 import { MixScreen } from '../screens/MixScreen'
 import { PhoneScreen } from '../screens/PhoneScreen'
-import { useAppTheme } from '../theme/ThemeContext'
+import { colors, fonts } from '../theme/tokens'
 
 const SNAP_MS = 220
 const PAGE_COUNT = TAB_ORDER.length
@@ -245,7 +245,6 @@ function PagerNavigator({
 const Tab = createNavigatorFactory(PagerNavigator)() as ReturnType<typeof createBottomTabNavigator>
 
 export function MainTabs() {
-  const { colors, fonts } = useAppTheme()
   return (
     <Tab.Navigator
       backBehavior="none"

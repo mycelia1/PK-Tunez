@@ -120,7 +120,7 @@
   padding: 2px;
   border: 2px solid var(--eb-outline);
   border-radius: 10px;
-  background: var(--sprite-bg);
+  background: #fff;
 }
 
 .psychic-stream__sprite {
