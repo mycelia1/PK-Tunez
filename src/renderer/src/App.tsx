@@ -51,7 +51,7 @@ const defaultSettings: AppSettings = {
   authToken: '',
   downloadDir: '',
   archivePath: '',
-  theme: 'earthbound',
+  theme: 'forsyth',
   soundEnabled: true,
   limitTrackLength: true,
   maxTrackLengthMinutes: 60,
@@ -81,7 +81,7 @@ export default function App(): JSX.Element {
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const [settings, setSettings] = useState<AppSettings>(defaultSettings)
   const [draftSettings, setDraftSettings] = useState<AppSettings>(defaultSettings)
-  const [statusMessage, setStatusMessage] = useState(THEME_COPY.earthbound.welcomeMessage)
+  const [statusMessage, setStatusMessage] = useState(THEME_COPY.forsyth.welcomeMessage)
   const [statusVariant, setStatusVariant] = useState<'info' | 'error' | 'success'>('info')
   const [isBusy, setIsBusy] = useState(false)
   const [psiOpen, setPsiOpen] = useState(false)

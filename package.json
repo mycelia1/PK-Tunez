@@ -20,7 +20,9 @@
     "build:unpack": "npm run build && electron-builder --dir --config electron-builder.yml"
   },
   "dependencies": {
+    "@fontsource/orbitron": "^5.3.1",
     "@fontsource/press-start-2p": "^5.2.5",
+    "@fontsource/rajdhani": "^5.3.1",
     "@fontsource/vt323": "^5.2.5",
     "bonjour-service": "^1.4.4",
     "qrcode": "^1.5.4",

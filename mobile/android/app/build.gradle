@@ -47,6 +47,14 @@ react {
     //   The hermes compiler command to run. By default it is 'hermesc'
     // hermesCommand = "$rootDir/my-custom-hermesc/bin/hermesc"
     //
+    // React Native selects a prebuilt hermesc only for Windows, macOS, and Linux amd64.
+    // Linux aarch64 hosts can run the linux64-bin compiler.
+    def osName = System.getProperty("os.name")?.toLowerCase() ?: ""
+    def osArch = System.getProperty("os.arch")?.toLowerCase() ?: ""
+    if (osName.contains("linux") && (osArch.contains("aarch64") || osArch.contains("arm64"))) {
+        hermesCommand = "$rootDir/../node_modules/hermes-compiler/hermesc/linux64-bin/hermesc"
+    }
+    //
     //   The list of flags to pass to the Hermes compiler. By default is "-O", "-output-source-map"
     // hermesFlags = ["-O", "-output-source-map"]
 
@@ -85,7 +93,15 @@ android {
         versionCode 6
         versionName "1.2.0-beta.7"
         ndk {
-            abiFilters "armeabi-v7a", "arm64-v8a"
+            // Follow -PreactNativeArchitectures so a CLI ABI list is the packaged ABI list.
+            abiFilters.clear()
+            abiFilters.addAll(
+                (findProperty("reactNativeArchitectures") ?: "arm64-v8a")
+                    .toString()
+                    .split(",")
+                    .collect { it.trim() }
+                    .findAll { it }
+            )
         }
     }
     packaging {

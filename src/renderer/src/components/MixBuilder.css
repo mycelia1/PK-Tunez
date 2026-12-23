@@ -57,7 +57,7 @@
   padding: 6px 10px;
   border: 3px solid var(--eb-outline);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.45);
+  background: var(--overlay-soft);
   color: inherit;
   font: inherit;
   font-size: 14px;
@@ -66,7 +66,7 @@
 }
 
 .mix-builder__tab:hover {
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--overlay-hover);
 }
 
 .mix-builder__tab--active {
@@ -86,7 +86,7 @@
   padding: 0 4px;
   border: 2px solid var(--eb-outline);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.65);
+  background: var(--overlay-count);
   font-size: 12px;
   text-align: center;
 }
@@ -135,7 +135,7 @@
   font-size: 14px;
   line-height: 1.35;
   border: 2px solid var(--eb-outline);
-  background: rgba(255, 220, 220, 0.92);
+  background: var(--hint-bg);
   box-shadow: 2px 2px 0 var(--eb-outline);
 }
 
@@ -159,7 +159,7 @@
   gap: 8px;
   padding: 8px;
   border: 2px solid var(--eb-outline);
-  background: rgba(255, 255, 255, 0.4);
+  background: var(--overlay-item);
   cursor: grab;
 }
 

@@ -379,7 +379,7 @@ test('starts save debug reports off', async () => {
   const control = renderer!.root.find((node) => node.props?.accessibilityLabel === 'Save debug reports')
   expect(control.props.value).toBe(false)
   expect(treeText()).toContain(
-    'When this is on, each failed download saves its error text on this phone and on the home server.'
+    'When this is on, failed downloads and Sync all events save a report on this phone and on the home server.'
   )
 })
 
@@ -753,4 +753,176 @@ test('Get refresh resumes a running download job', async () => {
   expect(fetchHealth).toHaveBeenCalled()
   expect(fetchJob).toHaveBeenCalledWith(expect.objectContaining({ token: 'secret' }), 'job-run')
   expect(treeText()).toContain('Downloading on the home server.')
+})
+
+function themeOption(label: string) {
+  return renderer!.root.find((node) => node.props?.accessibilityLabel === label)
+}
+
+test('shows Theme and the three looks in the menu', async () => {
+  await renderApp()
+  await openMenu()
+  const tree = treeText()
+  expect(tree).toContain('Theme')
+  expect(tree).toContain('Forsyth (Cyber)')
+  expect(tree).toContain('EarthBound (SNES)')
+  expect(tree).toContain('Donkey Kong Country (SNES)')
+})
+
+test('starts on the Forsyth theme', async () => {
+  await renderApp()
+  await openMenu()
+  expect(themeOption('Forsyth (Cyber)').props.accessibilityState.selected).toBe(true)
+  expect(themeOption('EarthBound (SNES)').props.accessibilityState.selected).toBe(false)
+  expect(themeOption('Donkey Kong Country (SNES)').props.accessibilityState.selected).toBe(false)
+})
+
+test('saves EarthBound when that theme is chosen', async () => {
+  await renderApp()
+  await openMenu()
+  await ReactTestRenderer.act(async () => {
+    themeOption('EarthBound (SNES)').props.onPress()
+  })
+  await flushUi()
+  expect(themeOption('EarthBound (SNES)').props.accessibilityState.selected).toBe(true)
+  expect(nativeMocks().writeText).toHaveBeenCalledWith(
+    'library.json',
+    expect.stringContaining('"theme":"earthbound"')
+  )
+})
+
+test('loads a saved EarthBound theme on launch', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify({ theme: 'earthbound' }))
+  await renderApp()
+  await openMenu()
+  expect(themeOption('EarthBound (SNES)').props.accessibilityState.selected).toBe(true)
+  expect(themeOption('Forsyth (Cyber)').props.accessibilityState.selected).toBe(false)
+})
+
+const pairedDebugLibrary = {
+  ...pairedLibrary,
+  saveDebugReports: true
+}
+
+function emitAppState(next: string) {
+  const listeners: Array<(state: string) => void> = []
+  const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((event, handler) => {
+    if (event === 'change') listeners.push(handler as (state: string) => void)
+    return { remove: jest.fn() }
+  })
+  return {
+    attach() {
+      return listeners
+    },
+    restore() {
+      spy.mockRestore()
+    },
+    send(state: string) {
+      AppState.currentState = state as typeof AppState.currentState
+      for (const listener of listeners) listener(state)
+    }
+  }
+}
+
+async function openPhoneAndSync() {
+  await ReactTestRenderer.act(async () => {
+    pressTab('Phone')
+  })
+  await flushUi()
+  await ReactTestRenderer.act(async () => {
+    renderer!.root.find((node) => node.props?.accessibilityLabel === 'Sync all tracks').props.onPress()
+  })
+  await flushUi()
+}
+
+function savedReports(): string[] {
+  return nativeMocks().saveTextFile.mock.calls.map((call) => String(call[1]))
+}
+
+test('saves a Sync all start report when debug reports are on', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedDebugLibrary))
+  await renderApp()
+  await openPhoneAndSync()
+  expect(savedReports().some((text) => text.includes('event: start'))).toBe(true)
+  expect(savedReports().some((text) => text.includes('Sync all debug'))).toBe(true)
+  expect(savedReports().some((text) => text.includes('TEMP DIAG'))).toBe(false)
+  expect(nativeMocks().beginBackgroundWork).not.toHaveBeenCalled()
+  expect(sendPhoneReport).toHaveBeenCalled()
+})
+
+test('does not save a Sync all report when debug reports are off', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  await openPhoneAndSync()
+  expect(nativeMocks().saveTextFile).not.toHaveBeenCalled()
+  expect(sendPhoneReport).not.toHaveBeenCalled()
+})
+
+test('saves a Sync all upload error report', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedDebugLibrary))
+  ;(uploadTrack as jest.Mock).mockRejectedValue(new Error('offline'))
+  await renderApp()
+  await openPhoneAndSync()
+  expect(savedReports().some((text) => text.includes('event: upload-error'))).toBe(true)
+  expect(savedReports().some((text) => text.includes('error: offline'))).toBe(true)
+  expect(savedReports().some((text) => text.includes('local-1:failed:offline'))).toBe(true)
+})
+
+test('saves one Sync all bundle report for the window', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedDebugLibrary))
+  await renderApp()
+  await openPhoneAndSync()
+  const bundle = savedReports().find((text) => text.includes('event: bundle'))
+  expect(bundle).toBeDefined()
+  expect(bundle).toContain('event: start')
+  expect(bundle).toContain('event: end')
+})
+
+test('saves a foreground snapshot with app state and failed-track errors', async () => {
+  const appState = emitAppState('background')
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedDebugLibrary))
+  await renderApp()
+  await ReactTestRenderer.act(async () => {
+    appState.send('active')
+  })
+  await flushUi()
+  const foreground = savedReports().find((text) => text.includes('event: foreground'))
+  expect(foreground).toBeDefined()
+  expect(foreground).toContain('appState: active')
+  expect(foreground).toContain('failedErrors: local-1:offline')
+  expect(foreground).toContain('local-1:failed:offline')
+  appState.restore()
+})
+
+test('saves an AppState report when Sync all is backgrounded', async () => {
+  const appState = emitAppState('active')
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedDebugLibrary))
+  let finishUpload: (() => void) | undefined
+  ;(uploadTrack as jest.Mock).mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finishUpload = resolve
+      })
+  )
+  await renderApp()
+  await ReactTestRenderer.act(async () => {
+    pressTab('Phone')
+  })
+  await flushUi()
+  await ReactTestRenderer.act(async () => {
+    renderer!.root.find((node) => node.props?.accessibilityLabel === 'Sync all tracks').props.onPress()
+  })
+  await flushUi()
+  await ReactTestRenderer.act(async () => {
+    appState.send('background')
+  })
+  await flushUi()
+  expect(savedReports().some((text) => text.includes('event: app-state'))).toBe(true)
+  expect(savedReports().some((text) => text.includes('appState: background'))).toBe(true)
+  expect(savedReports().some((text) => text.includes('syncing: yes'))).toBe(true)
+  await ReactTestRenderer.act(async () => {
+    finishUpload?.()
+  })
+  await flushUi()
+  appState.restore()
 })

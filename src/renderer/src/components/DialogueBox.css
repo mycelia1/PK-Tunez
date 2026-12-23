@@ -4,7 +4,7 @@
   align-items: flex-start;
   padding: 16px 18px;
   background: var(--eb-sky);
-  color: var(--eb-dialog-bg);
+  color: var(--on-sky);
 }
 
 .dialogue-box--error {

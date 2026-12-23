@@ -112,9 +112,9 @@ export function PsiMenu({
                 ))}
               </select>
               <small className="psi-menu__help">
-                Live preview while this menu is open. Save to keep the theme. Drop DK64 art/SFX into{' '}
-                <code>assets/themes/dk64/</code> and <code>src/renderer/src/assets/sfx/dk64/</code> — see{' '}
-                <code>assets/themes/THEMES.md</code>.
+                Live preview while this menu is open. Save to keep the theme. Forsyth uses the phone look.
+                Drop DK64 art/SFX into <code>assets/themes/dk64/</code> and{' '}
+                <code>src/renderer/src/assets/sfx/dk64/</code> — see <code>assets/themes/THEMES.md</code>.
               </small>
             </label>
 

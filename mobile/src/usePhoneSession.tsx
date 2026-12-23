@@ -55,7 +55,18 @@ import { pkNative } from './native'
 import { readPhoneName } from './phoneName'
 import { openTab } from './navigation/ref'
 import { notifyReadyToPlay } from './readyNotice'
+import {
+  syncDebugAppState,
+  syncDebugBundle,
+  syncDebugEnd,
+  syncDebugFailure,
+  syncDebugForeground,
+  syncDebugStart,
+  syncDebugUpload,
+  syncDebugUploadError
+} from './syncDebug'
 import { homeLanUrls } from '../../src/shared/homeLan'
+import { DEFAULT_UI_THEME, normalizeTheme, type UiTheme } from '../../src/shared/uiTheme'
 import {
   endpointsAfterPair,
   LAN_PROBE_MS,
@@ -67,6 +78,7 @@ import {
 export interface SavedState {
   autoSync: boolean
   saveDebugReports: boolean
+  theme: UiTheme
   serverUrl: string
   /** Private Wi-Fi addresses learned from the home server. */
   lan: string[]
@@ -84,6 +96,7 @@ export interface SavedState {
 const EMPTY: SavedState = {
   autoSync: true,
   saveDebugReports: false,
+  theme: DEFAULT_UI_THEME,
   serverUrl: '',
   lan: [],
   remote: '',
@@ -214,6 +227,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const refreshing = useRef(false)
   const refreshAgain = useRef(false)
   const syncHold = useRef(false)
+  const syncDebugWindow = useRef<string[]>([])
   const pullLock = useRef(false)
   const jobWatch = useRef(false)
   const historyId = useRef('')
@@ -230,11 +244,12 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   mixNameRef.current = mixName
 
   const persist = useCallback(async (next: SavedState) => {
-    stateRef.current = next
-    setState(next)
+    const saved = { ...next, theme: normalizeTheme(next.theme) }
+    stateRef.current = saved
+    setState(saved)
     const native = pkNative()
     if (!native) return
-    await native.writeText('library.json', JSON.stringify(next))
+    await native.writeText('library.json', JSON.stringify(saved))
   }, [])
 
   const resolveSession = useCallback(
@@ -381,6 +396,21 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     }
   }, [resolveSession])
 
+  const noteSyncDebug = useCallback(
+    async (body: string) => {
+      if (!stateRef.current.saveDebugReports) return
+      syncDebugWindow.current = [...syncDebugWindow.current, body]
+      await saveDebugReport(body)
+    },
+    [saveDebugReport]
+  )
+
+  const saveSyncDebugBundle = useCallback(async () => {
+    if (!stateRef.current.saveDebugReports) return
+    if (syncDebugWindow.current.length === 0) return
+    await saveDebugReport(syncDebugBundle(syncDebugWindow.current))
+  }, [saveDebugReport])
+
   const run = useCallback(
     async (target: string, current: SavedState) => {
       setBusy(true)
@@ -493,13 +523,42 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     setBusy(true)
     syncHold.current = true
     let index = 0
+    syncDebugWindow.current = []
+    await noteSyncDebug(
+      syncDebugStart({
+        pending: pending.length,
+        platform: Platform.OS,
+        appState: String(AppState.currentState ?? '')
+      })
+    )
     try {
       const result = await syncAllTracks(
         current.tracks,
         async (track) => {
           index += 1
           setMessage(`Syncing ${index} of ${pending.length}: ${track.title}`)
-          await uploadTrack(track, await resolveSession(stateRef.current))
+          await noteSyncDebug(
+            syncDebugUpload({
+              index,
+              total: pending.length,
+              title: track.title,
+              trackId: track.trackId,
+              appState: String(AppState.currentState ?? '')
+            })
+          )
+          try {
+            await uploadTrack(track, await resolveSession(stateRef.current))
+          } catch (error) {
+            await noteSyncDebug(
+              syncDebugUploadError({
+                title: track.title,
+                trackId: track.trackId,
+                error: error instanceof Error ? error.message : 'Upload failed.',
+                appState: String(AppState.currentState ?? '')
+              })
+            )
+            throw error
+          }
         },
         async (tracks) => {
           await persist({ ...stateRef.current, tracks })
@@ -510,8 +569,25 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
           ? `Synced ${result.synced} track(s). ${result.failed} failed.`
           : `Synced ${result.synced} track(s) to the home server.`
       )
+      await noteSyncDebug(
+        syncDebugEnd({
+          synced: result.synced,
+          failed: result.failed,
+          appState: String(AppState.currentState ?? ''),
+          tracks: stateRef.current.tracks
+        })
+      )
+      await saveSyncDebugBundle()
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Sync failed.')
+      const text = error instanceof Error ? error.message : 'Sync failed.'
+      setMessage(text)
+      await noteSyncDebug(
+        syncDebugFailure({
+          error: text,
+          appState: String(AppState.currentState ?? '')
+        })
+      )
+      await saveSyncDebugBundle()
     } finally {
       syncHold.current = false
       setBusy(false)
@@ -576,6 +652,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
             if (typeof saved.pendingJobId !== 'string') saved.pendingJobId = ''
             if (typeof saved.pendingJobUrl !== 'string') saved.pendingJobUrl = ''
             saved.downloads = readDownloadHistory(saved.downloads)
+            saved.theme = normalizeTheme(saved.theme)
             stateRef.current = saved
             setState(saved)
           } catch {
@@ -592,7 +669,24 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       void take(event.url)
     })
     const appSub = AppState.addEventListener('change', (next) => {
+      if (stateRef.current.saveDebugReports && (syncHold.current || next !== 'active')) {
+        void noteSyncDebug(
+          syncDebugAppState({
+            next: String(next),
+            syncing: syncHold.current,
+            tracks: stateRef.current.tracks
+          })
+        )
+      }
       if (next !== 'active') return
+      if (stateRef.current.saveDebugReports) {
+        void noteSyncDebug(
+          syncDebugForeground({
+            appState: String(next),
+            tracks: stateRef.current.tracks
+          })
+        )
+      }
       clearRoute()
       void refreshLibrary()
       void pkNative()?.consumeShare().then((raw) => take(raw))
@@ -605,7 +699,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       appSub.remove()
       librarySub()
     }
-  }, [clearRoute, refreshLibrary, run])
+  }, [clearRoute, noteSyncDebug, refreshLibrary, run])
 
   const refreshMixes = useCallback(async () => {
     const library = await fetchMixes(await resolveSession(stateRef.current))

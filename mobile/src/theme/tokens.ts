@@ -26,3 +26,6 @@ export const fonts = {
   bodySemi: 'Rajdhani-SemiBold',
   bodyBold: 'Rajdhani-Bold'
 } as const
+
+export type ThemeColors = { [K in keyof typeof colors]: string }
+export type ThemeFonts = { [K in keyof typeof fonts]: string }

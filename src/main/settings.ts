@@ -1,18 +1,15 @@
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import type { AppSettings, HistoryEntry, UiTheme } from '../shared/types'
-
-function normalizeTheme(value: unknown): UiTheme {
-  return value === 'dk64' ? 'dk64' : 'earthbound'
-}
+import type { AppSettings, HistoryEntry } from '../shared/types'
+import { DEFAULT_UI_THEME, normalizeTheme } from '../shared/uiTheme'
 
 const DEFAULT_SETTINGS: AppSettings = {
   clientId: '',
   authToken: '',
   downloadDir: join(app.getPath('music'), 'pk-tunez'),
   archivePath: join(app.getPath('userData'), 'download-archive.txt'),
-  theme: 'earthbound',
+  theme: DEFAULT_UI_THEME,
   soundEnabled: true,
   limitTrackLength: true,
   maxTrackLengthMinutes: 60,

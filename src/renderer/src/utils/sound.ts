@@ -43,6 +43,7 @@ function sortedTrackUrls(modules: Record<string, string>): string[] {
 }
 
 const SESSION_COMPLETE_BY_THEME: Record<UiTheme, string[]> = {
+  forsyth: sortedTrackUrls(earthboundSessionModules),
   earthbound: sortedTrackUrls(earthboundSessionModules),
   // Empty until you drop tracks in — falls back to synth (not EarthBound OST).
   dk64: sortedTrackUrls(dk64SessionModules)
@@ -113,7 +114,7 @@ const VOLUME: Record<SoundName, number> = {
 }
 
 let soundEnabled = true
-let activeTheme: UiTheme = 'earthbound'
+let activeTheme: UiTheme = 'forsyth'
 let wavSources = EARTHBOUND_WAV
 let lastHoverAt = 0
 let audioContext: AudioContext | null = null

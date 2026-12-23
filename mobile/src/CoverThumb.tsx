@@ -11,13 +11,14 @@ import {
   watchCoverArt
 } from './coverArt'
 import { usePhoneSession } from './usePhoneSession'
-import { colors } from './theme/tokens'
+import { useAppTheme } from './theme/ThemeContext'
 
 export { clearCoverArtCache }
 
 /** Album art from the home server. A plain square stands in when the file has none. */
 export function CoverThumb({ trackId, size = 44 }: { trackId: string; size?: number }) {
   const { homeBase, state } = usePhoneSession()
+  const { colors } = useAppTheme()
   const request = coverArtSource(homeBase, state.token, trackId)
   const cacheKey = request ? coverArtCacheKey(request.uri, request.headers.authorization) : ''
   const requestRef = useRef(request)

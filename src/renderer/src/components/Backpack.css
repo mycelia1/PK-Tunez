@@ -74,7 +74,7 @@
 }
 
 .backpack__import-option:hover {
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--overlay-menu);
 }
 
 .backpack__progress,
@@ -215,7 +215,7 @@
 }
 
 .backpack__mix-menu-new:hover {
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--overlay-menu);
 }
 
 .backpack__mix-menu-list + .backpack__mix-menu-new {
@@ -240,7 +240,7 @@
 }
 
 .backpack__mix-menu-label:hover {
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--overlay-menu);
 }
 
 .backpack__mix-menu-label input {
