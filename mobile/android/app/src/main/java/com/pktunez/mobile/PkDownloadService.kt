@@ -16,9 +16,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Keeps the process in the foreground while a download or its report upload runs.
+ * Keeps the process in the foreground while a download or a sync runs.
  * Android 14 and later require the dataSync type. A partial wake lock keeps the CPU on
- * when the screen is off, so the download thread can still use the network.
+ * when the screen is off, so the download or upload thread can still use the network.
  */
 class PkDownloadService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null

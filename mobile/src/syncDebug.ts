@@ -28,6 +28,7 @@ export function syncDebugStart(input: {
   pending: number
   platform: string
   appState: string
+  backgroundWork: 'started' | 'failed' | 'unavailable'
 }): string {
   return [
     SYNC_DEBUG_MARK,
@@ -35,7 +36,7 @@ export function syncDebugStart(input: {
     `pending: ${input.pending}`,
     `platform: ${input.platform}`,
     `appState: ${input.appState}`,
-    'beginBackgroundWork: Sync all does not start background work'
+    `beginBackgroundWork: ${input.backgroundWork}`
   ].join('\n')
 }
 

@@ -533,12 +533,15 @@ test('each tab has a pull-down refresh control', async () => {
 
 test('Phone refresh rescans files and retries a failed Auto-sync upload', async () => {
   nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  ;(uploadTrack as jest.Mock).mockRejectedValueOnce(new Error('offline'))
   await renderApp()
   await ReactTestRenderer.act(async () => {
     pressTab('Phone')
   })
   await flushUi()
   nativeMocks().relocateTracks.mockClear()
+  nativeMocks().beginBackgroundWork.mockClear()
+  nativeMocks().endBackgroundWork.mockClear()
   await pullRefresh('Refresh Phone')
   expect(fetchHealth).toHaveBeenCalled()
   expect(nativeMocks().relocateTracks).toHaveBeenCalled()
@@ -550,6 +553,8 @@ test('Phone refresh rescans files and retries a failed Auto-sync upload', async 
     expect.objectContaining({ trackId: 'keep-local' }),
     expect.anything()
   )
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalled()
+  expect(nativeMocks().endBackgroundWork).toHaveBeenCalled()
 })
 
 test('Library refresh reloads the current page', async () => {
@@ -779,6 +784,7 @@ function emitAppState(next: string) {
     if (event === 'change') listeners.push(handler as (state: string) => void)
     return { remove: jest.fn() }
   })
+  AppState.currentState = next as typeof AppState.currentState
   return {
     attach() {
       return listeners
@@ -814,8 +820,10 @@ test('saves a Sync all start report when debug reports are on', async () => {
   await openPhoneAndSync()
   expect(savedReports().some((text) => text.includes('event: start'))).toBe(true)
   expect(savedReports().some((text) => text.includes('Sync all debug'))).toBe(true)
+  expect(savedReports().some((text) => text.includes('beginBackgroundWork: started'))).toBe(true)
   expect(savedReports().some((text) => text.includes('TEMP DIAG'))).toBe(false)
-  expect(nativeMocks().beginBackgroundWork).not.toHaveBeenCalled()
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalled()
+  expect(nativeMocks().endBackgroundWork).toHaveBeenCalled()
   expect(sendPhoneReport).toHaveBeenCalled()
 })
 
@@ -847,9 +855,86 @@ test('saves one Sync all bundle report for the window', async () => {
   expect(bundle).toContain('event: end')
 })
 
+test('holds background work around Sync all', async () => {
+  nativeMocks().readText.mockImplementation(async () =>
+    JSON.stringify({ ...pairedLibrary, autoSync: false })
+  )
+  const steps: string[] = []
+  nativeMocks().beginBackgroundWork.mockImplementation(async () => {
+    steps.push('begin')
+    return true
+  })
+  nativeMocks().endBackgroundWork.mockImplementation(async () => {
+    steps.push('end')
+    return true
+  })
+  ;(uploadTrack as jest.Mock).mockImplementation(async () => {
+    steps.push('upload')
+  })
+  await renderApp()
+  await openPhoneAndSync()
+  expect(steps[0]).toBe('begin')
+  expect(steps).toContain('upload')
+  expect(steps[steps.length - 1]).toBe('end')
+})
+
+test('holds background work around an Auto-sync retry', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  ;(uploadTrack as jest.Mock).mockRejectedValueOnce(new Error('offline'))
+  await renderApp()
+  nativeMocks().beginBackgroundWork.mockClear()
+  nativeMocks().endBackgroundWork.mockClear()
+  const steps: string[] = []
+  nativeMocks().beginBackgroundWork.mockImplementation(async () => {
+    steps.push('begin')
+    return true
+  })
+  nativeMocks().endBackgroundWork.mockImplementation(async () => {
+    steps.push('end')
+    return true
+  })
+  ;(uploadTrack as jest.Mock).mockImplementation(async () => {
+    steps.push('upload')
+  })
+  await ReactTestRenderer.act(async () => {
+    pressTab('Phone')
+  })
+  await flushUi()
+  await pullRefresh('Refresh Phone')
+  expect(steps).toEqual(['begin', 'upload', 'end'])
+})
+
+test('releases background work when Sync all fails', async () => {
+  nativeMocks().readText.mockImplementation(async () =>
+    JSON.stringify({ ...pairedLibrary, autoSync: false })
+  )
+  ;(uploadTrack as jest.Mock).mockRejectedValue(new Error('offline'))
+  await renderApp()
+  await openPhoneAndSync()
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalled()
+  expect(nativeMocks().endBackgroundWork).toHaveBeenCalled()
+})
+
+test('resumes Auto-sync when the app opens', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  expect(uploadTrack).toHaveBeenCalledWith(
+    expect.objectContaining({ trackId: 'local-1' }),
+    expect.objectContaining({ token: 'secret' })
+  )
+  expect(uploadTrack).not.toHaveBeenCalledWith(
+    expect.objectContaining({ trackId: 'keep-local' }),
+    expect.anything()
+  )
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalled()
+  expect(nativeMocks().endBackgroundWork).toHaveBeenCalled()
+})
+
 test('saves a foreground snapshot with app state and failed-track errors', async () => {
   const appState = emitAppState('background')
-  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedDebugLibrary))
+  nativeMocks().readText.mockImplementation(async () =>
+    JSON.stringify({ ...pairedDebugLibrary, autoSync: false })
+  )
   await renderApp()
   await ReactTestRenderer.act(async () => {
     appState.send('active')
@@ -865,7 +950,9 @@ test('saves a foreground snapshot with app state and failed-track errors', async
 
 test('saves an AppState report when Sync all is backgrounded', async () => {
   const appState = emitAppState('active')
-  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedDebugLibrary))
+  nativeMocks().readText.mockImplementation(async () =>
+    JSON.stringify({ ...pairedDebugLibrary, autoSync: false })
+  )
   let finishUpload: (() => void) | undefined
   ;(uploadTrack as jest.Mock).mockImplementation(
     () =>
@@ -893,5 +980,26 @@ test('saves an AppState report when Sync all is backgrounded', async () => {
     finishUpload?.()
   })
   await flushUi()
+  appState.restore()
+})
+
+test('resumes Auto-sync when the app returns to the foreground', async () => {
+  const appState = emitAppState('background')
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  ;(uploadTrack as jest.Mock).mockRejectedValueOnce(new Error('offline'))
+  await renderApp()
+  ;(uploadTrack as jest.Mock).mockClear()
+  nativeMocks().beginBackgroundWork.mockClear()
+  nativeMocks().endBackgroundWork.mockClear()
+  await ReactTestRenderer.act(async () => {
+    appState.send('active')
+  })
+  await flushUi()
+  expect(uploadTrack).toHaveBeenCalledWith(
+    expect.objectContaining({ trackId: 'local-1' }),
+    expect.objectContaining({ token: 'secret' })
+  )
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalled()
+  expect(nativeMocks().endBackgroundWork).toHaveBeenCalled()
   appState.restore()
 })

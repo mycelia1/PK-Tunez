@@ -109,7 +109,42 @@ function canReach(state: SavedState): boolean {
 }
 
 const DOWNLOAD_LEAVE_WARNING =
-  'Notifications are off. The download can stop when you leave the app.'
+  'Notifications are off. The download or sync can stop when you leave the app.'
+
+type BackgroundHoldStatus = 'started' | 'failed' | 'unavailable'
+
+async function beginSyncBackgroundWork(): Promise<{
+  held: boolean
+  status: BackgroundHoldStatus
+  warning: string | null
+}> {
+  const warning = await downloadLeaveWarning()
+  const native = pkNative()
+  if (!native?.beginBackgroundWork) {
+    return { held: false, status: 'unavailable', warning }
+  }
+  try {
+    const held = await native.beginBackgroundWork()
+    return {
+      held,
+      status: held ? 'started' : 'failed',
+      warning: warning ?? (held ? null : DOWNLOAD_LEAVE_WARNING)
+    }
+  } catch {
+    return { held: false, status: 'failed', warning: warning ?? DOWNLOAD_LEAVE_WARNING }
+  }
+}
+
+async function endSyncBackgroundWork(held: boolean): Promise<void> {
+  if (!held) return
+  const native = pkNative()
+  if (!native?.endBackgroundWork) return
+  try {
+    await native.endBackgroundWork()
+  } catch {
+    // The service is already stopped.
+  }
+}
 
 async function downloadLeaveWarning(): Promise<string | null> {
   if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return null
@@ -224,6 +259,10 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const refreshing = useRef(false)
   const refreshAgain = useRef(false)
   const syncHold = useRef(false)
+  const retryQueuedUploadsRef = useRef<() => Promise<{ synced: number; failed: number }>>(async () => ({
+    synced: 0,
+    failed: 0
+  }))
   const syncDebugWindow = useRef<string[]>([])
   const pullLock = useRef(false)
   const jobWatch = useRef(false)
@@ -511,6 +550,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       setMessage('Pair this phone with the home server first.')
       return
     }
+    if (syncHold.current) return
     const pending = current.tracks.filter((track) => track.syncState !== 'synced')
     if (pending.length === 0) {
       setMessage('Every track is already on the home server.')
@@ -520,11 +560,14 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     syncHold.current = true
     let index = 0
     syncDebugWindow.current = []
+    const hold = await beginSyncBackgroundWork()
+    if (hold.warning) setMessage(hold.warning)
     await noteSyncDebug(
       syncDebugStart({
         pending: pending.length,
         platform: Platform.OS,
-        appState: String(AppState.currentState ?? '')
+        appState: String(AppState.currentState ?? ''),
+        backgroundWork: hold.status
       })
     )
     try {
@@ -585,6 +628,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
       )
       await saveSyncDebugBundle()
     } finally {
+      await endSyncBackgroundWork(hold.held)
       syncHold.current = false
       setBusy(false)
       void refreshLibrary()
@@ -655,9 +699,20 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
           }
         }
         await refreshLibrary()
+        await resumeAutoSync()
         await take(await native.consumeShare())
       }
       await take(await Linking.getInitialURL())
+    }
+    const resumeAutoSync = async () => {
+      const current = stateRef.current
+      if (!current.autoSync || !canReach(current)) return
+      if (syncHold.current || busyRef.current) return
+      try {
+        await retryQueuedUploadsRef.current()
+      } catch {
+        // Keep the phone usable when a resume upload fails.
+      }
     }
     void boot()
     const linkSub = Linking.addEventListener('url', (event) => {
@@ -683,7 +738,10 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         )
       }
       clearRoute()
-      void refreshLibrary()
+      void (async () => {
+        await refreshLibrary()
+        await resumeAutoSync()
+      })()
       void pkNative()?.consumeShare().then((raw) => take(raw))
     })
     const librarySub = watchPhoneLibrary(() => {
@@ -790,6 +848,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   const retryQueuedUploads = useCallback(async () => {
     const current = stateRef.current
     if (!current.autoSync || !canReach(current)) return { synced: 0, failed: 0 }
+    if (syncHold.current) return { synced: 0, failed: 0 }
     const requeued = requeueAfterReconnect(current.tracks, true)
     if (requeued.some((track, index) => track.syncState !== current.tracks[index]?.syncState)) {
       await persist({ ...current, tracks: requeued })
@@ -797,6 +856,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
     const pending = stateRef.current.tracks.filter((track) => track.syncState === 'queued')
     if (pending.length === 0) return { synced: 0, failed: 0 }
     syncHold.current = true
+    const hold = await beginSyncBackgroundWork()
     try {
       return await syncQueuedTracks(
         stateRef.current.tracks,
@@ -808,10 +868,12 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
         }
       )
     } finally {
+      await endSyncBackgroundWork(hold.held)
       syncHold.current = false
       void refreshLibrary()
     }
   }, [persist, refreshLibrary, resolveSession])
+  retryQueuedUploadsRef.current = retryQueuedUploads
 
   const runPull = useCallback(async (work: () => Promise<void>) => {
     if (pullLock.current) return

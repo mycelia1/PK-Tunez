@@ -34,12 +34,17 @@ const synced: PhoneTrack = {
   error: undefined
 }
 
-test('start report names Sync all and the missing background hold', () => {
-  const text = syncDebugStart({ pending: 2, platform: 'android', appState: 'active' })
+test('start report names Sync all and the background hold', () => {
+  const text = syncDebugStart({
+    pending: 2,
+    platform: 'android',
+    appState: 'active',
+    backgroundWork: 'started'
+  })
   expect(text).toContain(SYNC_DEBUG_MARK)
   expect(text).toContain('event: start')
   expect(text).toContain('pending: 2')
-  expect(text).toContain('beginBackgroundWork: Sync all does not start background work')
+  expect(text).toContain('beginBackgroundWork: started')
   expect(text).not.toContain('TEMP DIAG')
 })
 
@@ -87,7 +92,12 @@ test('app-state, end, failure, and foreground reports list track states', () => 
 })
 
 test('bundle report joins every Sync all window event', () => {
-  const start = syncDebugStart({ pending: 1, platform: 'android', appState: 'active' })
+  const start = syncDebugStart({
+    pending: 1,
+    platform: 'android',
+    appState: 'active',
+    backgroundWork: 'started'
+  })
   const end = syncDebugEnd({ synced: 1, failed: 0, appState: 'active', tracks: [synced] })
   const bundle = syncDebugBundle([start, end])
   expect(bundle).toContain('event: bundle')
