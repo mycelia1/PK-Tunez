@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { PhoneMixTrack } from '../../src/shared/serverProtocol'
 import { moveItem } from '../../src/shared/moveItem'
 import { CoverThumb } from './CoverThumb'
-import { colors, fonts } from './theme/tokens'
+import { useAppTheme } from './theme/ThemeContext'
 
 const ROW = 48
 
@@ -16,6 +16,8 @@ interface MixTracksProps {
 
 /** Long-press a row, then drag it. The new order is saved when the finger lifts. */
 export function MixTracks({ tracks, onCommit, onRemove, onDragChange }: MixTracksProps) {
+  const { colors, fonts } = useAppTheme()
+  const styles = makeStyles(colors, fonts)
   const [order, setOrder] = useState(tracks)
   const orderRef = useRef(tracks)
   const baseRef = useRef(tracks)
@@ -109,16 +111,21 @@ export function MixTracks({ tracks, onCommit, onRemove, onDragChange }: MixTrack
   )
 }
 
-const styles = StyleSheet.create({
-  track: {
-    alignItems: 'center',
-    borderBottomColor: colors.cardBorder,
-    borderBottomWidth: 1,
-    flexDirection: 'row',
-    gap: 10,
-    minHeight: ROW
-  },
-  lifted: { backgroundColor: colors.muted },
-  trackText: { color: colors.papaya, flex: 1, fontFamily: fonts.bodyMedium, fontSize: 16 },
-  link: { color: colors.teal, fontFamily: fonts.bodySemi, fontSize: 15 }
-})
+function makeStyles(
+  colors: ReturnType<typeof useAppTheme>['colors'],
+  fonts: ReturnType<typeof useAppTheme>['fonts']
+) {
+  return StyleSheet.create({
+    track: {
+      alignItems: 'center',
+      borderBottomColor: colors.cardBorder,
+      borderBottomWidth: 1,
+      flexDirection: 'row',
+      gap: 10,
+      minHeight: ROW
+    },
+    lifted: { backgroundColor: colors.muted },
+    trackText: { color: colors.papaya, flex: 1, fontFamily: fonts.bodyMedium, fontSize: 16 },
+    link: { color: colors.teal, fontFamily: fonts.bodySemi, fontSize: 15 }
+  })
+}

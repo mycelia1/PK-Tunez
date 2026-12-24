@@ -14,6 +14,7 @@ import { linkFromShare } from '../../src/shared/shareLink'
 import { mergeRefreshedTracks } from '../../src/shared/phoneLibrary'
 import { formatPhoneReport } from '../../src/shared/phoneReport'
 import { readEndpointFields } from '../../src/shared/phoneRoute'
+import { DEFAULT_UI_THEME, normalizeTheme, type UiTheme } from '../../src/shared/uiTheme'
 import { requeueAfterReconnect, syncAllTracks, syncQueuedTracks, type PhoneTrack } from '../../src/shared/syncQueue'
 import {
   attachJobId,
@@ -77,6 +78,7 @@ import {
 export interface SavedState {
   autoSync: boolean
   saveDebugReports: boolean
+  theme: UiTheme
   serverUrl: string
   /** Private Wi-Fi addresses learned from the home server. */
   lan: string[]
@@ -94,6 +96,7 @@ export interface SavedState {
 const EMPTY: SavedState = {
   autoSync: true,
   saveDebugReports: false,
+  theme: DEFAULT_UI_THEME,
   serverUrl: '',
   lan: [],
   remote: '',
@@ -280,11 +283,12 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
   mixNameRef.current = mixName
 
   const persist = useCallback(async (next: SavedState) => {
-    stateRef.current = next
-    setState(next)
+    const saved = { ...next, theme: normalizeTheme(next.theme) }
+    stateRef.current = saved
+    setState(saved)
     const native = pkNative()
     if (!native) return
-    await native.writeText('library.json', JSON.stringify(next))
+    await native.writeText('library.json', JSON.stringify(saved))
   }, [])
 
   const resolveSession = useCallback(
@@ -691,6 +695,7 @@ export function PhoneSessionProvider({ children }: { children: ReactNode }) {
             if (typeof saved.remote !== 'string') saved.remote = ''
             if (typeof saved.pendingJobId !== 'string') saved.pendingJobId = ''
             if (typeof saved.pendingJobUrl !== 'string') saved.pendingJobUrl = ''
+            saved.theme = normalizeTheme(saved.theme)
             saved.downloads = readDownloadHistory(saved.downloads)
             stateRef.current = saved
             setState(saved)

@@ -38,7 +38,7 @@ Keep the iPhone unlocked until Sideloadly finishes.
 ## 3. Download the app file
 
 1. Open the Mobile build workflow: [https://github.com/mycelia1/PK-Tunez/actions/workflows/mobile-build.yml](https://github.com/mycelia1/PK-Tunez/actions/workflows/mobile-build.yml).
-2. Open a successful run on the branch `mobile/forsyth-shell`.
+2. Open a successful run on the branch `main`.
 3. Download the artifact `PK-Tunez-iOS-unsigned`.
 4. GitHub saves that artifact as a zip. Unzip it.
 5. Use the file `PK-Tunez-iOS-unsigned.ipa`. Do not give the outer zip to Sideloadly.

@@ -15,6 +15,37 @@ EarthBound-inspired desktop companion for downloading music from SoundCloud and 
 - Session-complete popup with looping jingle
 - PSI Menu for SoundCloud / YouTube settings, filters, and troubleshooting tips
 
+## Phone app
+
+The Android and iPhone apps share one JavaScript UI in `mobile/src/`. A new unsigned iPhone IPA from the Mobile build workflow includes that shared UI.
+
+Shared on Android and iPhone:
+
+- Get, Phone, Library, and Mix tabs
+- Randomizer labels `RANDOMIZER`, `RANDOMIZE FROM THIS FOLDER`, and `RANDOMIZE FROM RESULTS`
+- Pull-down refresh, download history, and Auto-sync on Get
+- Tailscale dual-path to the home server
+- Tab swipe and Mix drag
+- Phone theme switching: Forsyth, EarthBound, and Donkey Kong Country
+- Sync all debug reports when Save debug reports is on
+- Auto-sync resume when the app returns to the foreground
+
+Android only:
+
+- On-device yt-dlp downloads
+- MediaStore library watch
+- Background-service hold so Sync all and Auto-sync can continue after the user leaves the app
+
+iPhone limits:
+
+- Downloads go through the paired home server
+- Auto-sync resume on foreground is implemented
+- Background hold is not implemented. The iPhone app has no `UIBackgroundModes` and no background `URLSession`. iOS suspends Sync all when the app is backgrounded. Keep the iPhone app open until Sync all finishes.
+
+Desktop theme stays EarthBound / DK64. Phone theme switching does not change the desktop app.
+
+Install the iPhone app with [mobile/docs/install-on-iphone.md](mobile/docs/install-on-iphone.md). Release notes for this version are in [docs/release-notes-1.2.0-beta.13.md](docs/release-notes-1.2.0-beta.13.md).
+
 ## Requirements
 
 **For end users (packaged installer):** nothing extra — `scdl`, `yt-dlp`, `ffmpeg`, and `deno` are bundled inside the app.

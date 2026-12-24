@@ -4,8 +4,8 @@ import { useFocusEffect } from '@react-navigation/native'
 import { MixTracks } from '../MixTracks'
 import { pullRefreshControl } from '../PullRefresh'
 import { usePhoneSession } from '../usePhoneSession'
-import { ui } from '../theme/ui'
-import { colors } from '../theme/tokens'
+import { useUi } from '../theme/ui'
+import { useAppTheme } from '../theme/ThemeContext'
 
 export function MixScreen() {
   const {
@@ -25,6 +25,8 @@ export function MixScreen() {
     createMix,
     deleteMix
   } = usePhoneSession()
+  const ui = useUi()
+  const { colors } = useAppTheme()
 
   useFocusEffect(
     useCallback(() => {
@@ -55,7 +57,7 @@ export function MixScreen() {
         keyExtractor={(item) => item.id}
         scrollEnabled={!mixDrag}
         refreshControl={
-          mixDrag ? undefined : pullRefreshControl(pullRefreshing, () => void onRefreshMix(), 'Refresh Mix')
+          mixDrag ? undefined : pullRefreshControl(pullRefreshing, () => void onRefreshMix(), 'Refresh Mix', colors)
         }
         renderItem={({ item }) => (
           <View>

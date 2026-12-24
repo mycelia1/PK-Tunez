@@ -1,10 +1,12 @@
 import { Pressable, Text, TextInput, View } from 'react-native'
 import { usePhoneSession } from '../usePhoneSession'
-import { ui } from '../theme/ui'
-import { colors } from '../theme/tokens'
+import { useUi } from '../theme/ui'
+import { useAppTheme } from '../theme/ThemeContext'
 
 export function PairScreen() {
   const { state, persist, code, setCode, busy, onPair } = usePhoneSession()
+  const ui = useUi()
+  const { colors } = useAppTheme()
   return (
     <View style={ui.screen}>
       <Text style={ui.label}>Home server address from the PSI menu.</Text>

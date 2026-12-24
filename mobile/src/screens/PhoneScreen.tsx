@@ -7,11 +7,13 @@ import { pkNative } from '../native'
 import { pullRefreshControl } from '../PullRefresh'
 import { RandomGlowButton } from '../RandomGlowButton'
 import { usePhoneSession } from '../usePhoneSession'
-import { ui } from '../theme/ui'
-import { colors } from '../theme/tokens'
+import { useUi } from '../theme/ui'
+import { useAppTheme } from '../theme/ThemeContext'
 
 export function PhoneScreen() {
   const { state, busy, pullRefreshing, onSyncAll, onRefreshPhone, addToMix, setMessage } = usePhoneSession()
+  const ui = useUi()
+  const { colors } = useAppTheme()
   const [filter, setFilter] = useState('')
   const tracks = filterPhoneTracks(state.tracks, filter)
   const emptyLabel = state.tracks.length === 0 ? 'No tracks on this phone yet.' : 'No tracks match.'
@@ -55,7 +57,7 @@ export function PhoneScreen() {
         contentContainerStyle={ui.refreshList}
         data={tracks}
         keyExtractor={(item) => item.trackId}
-        refreshControl={pullRefreshControl(pullRefreshing, () => void onRefreshPhone(), 'Refresh Phone')}
+        refreshControl={pullRefreshControl(pullRefreshing, () => void onRefreshPhone(), 'Refresh Phone', colors)}
         ListEmptyComponent={function EmptyTracks() {
           return <Text style={ui.label}>{emptyLabel}</Text>
         }}

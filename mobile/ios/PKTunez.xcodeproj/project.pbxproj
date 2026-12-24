@@ -24,6 +24,8 @@
 		A1FONT00000000000000B6 /* Rajdhani-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F6 /* Rajdhani-Medium.ttf */; };
 		A1FONT00000000000000B7 /* Rajdhani-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F7 /* Rajdhani-SemiBold.ttf */; };
 		A1FONT00000000000000B8 /* Rajdhani-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F8 /* Rajdhani-Bold.ttf */; };
+		A1FONT00000000000000B9 /* PressStart2P-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000F9 /* PressStart2P-Regular.ttf */; };
+		A1FONT00000000000000BA /* VT323-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1FONT00000000000000FA /* VT323-Regular.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -51,6 +53,8 @@
 		A1FONT00000000000000F6 /* Rajdhani-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Rajdhani-Medium.ttf"; sourceTree = "<group>"; };
 		A1FONT00000000000000F7 /* Rajdhani-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Rajdhani-SemiBold.ttf"; sourceTree = "<group>"; };
 		A1FONT00000000000000F8 /* Rajdhani-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Rajdhani-Bold.ttf"; sourceTree = "<group>"; };
+		A1FONT00000000000000F9 /* PressStart2P-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PressStart2P-Regular.ttf"; sourceTree = "<group>"; };
+		A1FONT00000000000000FA /* VT323-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "VT323-Regular.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -141,6 +145,8 @@
 				A1FONT00000000000000F6 /* Rajdhani-Medium.ttf */,
 				A1FONT00000000000000F7 /* Rajdhani-SemiBold.ttf */,
 				A1FONT00000000000000F8 /* Rajdhani-Bold.ttf */,
+				A1FONT00000000000000F9 /* PressStart2P-Regular.ttf */,
+				A1FONT00000000000000FA /* VT323-Regular.ttf */,
 			);
 			name = Fonts;
 			path = "../assets/fonts";
@@ -246,6 +252,8 @@
 				A1FONT00000000000000B6 /* Rajdhani-Medium.ttf in Resources */,
 				A1FONT00000000000000B7 /* Rajdhani-SemiBold.ttf in Resources */,
 				A1FONT00000000000000B8 /* Rajdhani-Bold.ttf in Resources */,
+				A1FONT00000000000000B9 /* PressStart2P-Regular.ttf in Resources */,
+				A1FONT00000000000000BA /* VT323-Regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

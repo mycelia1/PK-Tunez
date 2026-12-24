@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppState } from 'react-native'
+import { AppState, RefreshControl } from 'react-native'
 import ReactTestRenderer from 'react-test-renderer'
 import App from '../App'
 import {
@@ -771,6 +771,80 @@ test('loads saved phone tracks when library.json still has a leftover theme fiel
   await flushUi()
   expect(treeText()).toContain('Snowman')
   expect(treeText()).toContain('Local Song')
+})
+
+function themeOption(label: string) {
+  return renderer!.root.find((node) => node.props?.accessibilityLabel === label)
+}
+
+test('shows Theme and the three looks in the menu', async () => {
+  await renderApp()
+  await openMenu()
+  const tree = treeText()
+  expect(tree).toContain('Theme')
+  expect(tree).toContain('Forsyth (Cyber)')
+  expect(tree).toContain('EarthBound (SNES)')
+  expect(tree).toContain('Donkey Kong Country (SNES)')
+})
+
+test('starts on the Forsyth theme', async () => {
+  await renderApp()
+  await openMenu()
+  expect(themeOption('Forsyth (Cyber)').props.accessibilityState.selected).toBe(true)
+  expect(themeOption('EarthBound (SNES)').props.accessibilityState.selected).toBe(false)
+  expect(themeOption('Donkey Kong Country (SNES)').props.accessibilityState.selected).toBe(false)
+})
+
+test('saves EarthBound when that theme is chosen', async () => {
+  await renderApp()
+  await openMenu()
+  await ReactTestRenderer.act(async () => {
+    themeOption('EarthBound (SNES)').props.onPress()
+  })
+  await flushUi()
+  expect(themeOption('EarthBound (SNES)').props.accessibilityState.selected).toBe(true)
+  expect(nativeMocks().writeText).toHaveBeenCalledWith(
+    'library.json',
+    expect.stringContaining('"theme":"earthbound"')
+  )
+})
+
+test('loads a saved EarthBound theme on launch', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify({ theme: 'earthbound' }))
+  await renderApp()
+  await openMenu()
+  expect(themeOption('EarthBound (SNES)').props.accessibilityState.selected).toBe(true)
+  expect(themeOption('Forsyth (Cyber)').props.accessibilityState.selected).toBe(false)
+})
+
+test('falls back to Forsyth when the saved theme is not valid', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify({ theme: 'neon' }))
+  await renderApp()
+  await openMenu()
+  expect(themeOption('Forsyth (Cyber)').props.accessibilityState.selected).toBe(true)
+})
+
+test('keeps Phone tracks visible after the theme changes', async () => {
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedLibrary))
+  await renderApp()
+  await ReactTestRenderer.act(async () => {
+    pressTab('Phone')
+  })
+  await flushUi()
+  expect(treeText()).toContain('Snowman')
+  expect(refreshControl('Refresh Phone')).toBeTruthy()
+  await openMenu()
+  await ReactTestRenderer.act(async () => {
+    themeOption('EarthBound (SNES)').props.onPress()
+  })
+  await flushUi()
+  await ReactTestRenderer.act(async () => {
+    pressTab('Phone')
+  })
+  await flushUi()
+  expect(treeText()).toContain('Snowman')
+  expect(treeText()).toContain('Local Song')
+  expect(refreshControl('Refresh Phone').type).toBe(RefreshControl)
 })
 
 const pairedDebugLibrary = {

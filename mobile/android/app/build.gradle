@@ -90,8 +90,8 @@ android {
         applicationId "com.pktunez.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 6
-        versionName "1.2.0-beta.7"
+        versionCode 7
+        versionName "1.2.0-beta.13"
         ndk {
             // Follow -PreactNativeArchitectures so a CLI ABI list is the packaged ABI list.
             abiFilters.clear()
