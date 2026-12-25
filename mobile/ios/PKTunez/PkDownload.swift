@@ -3,6 +3,254 @@ import React
 import UIKit
 import UserNotifications
 
+/// Short window so the JS Sync all / Auto-sync loop can keep running after the user leaves the app.
+/// iOS ends this window when background time expires. Nested calls share one task.
+private final class PkBackgroundHold {
+  static let shared = PkBackgroundHold()
+  private let lock = NSLock()
+  private var count = 0
+  private var taskId: UIBackgroundTaskIdentifier = .invalid
+
+  func begin() -> Bool {
+    lock.lock()
+    count += 1
+    let first = count == 1
+    lock.unlock()
+    if !first {
+      lock.lock()
+      let held = taskId != .invalid
+      lock.unlock()
+      return held
+    }
+    let started = UIApplication.shared.beginBackgroundTask(withName: "pk-background-work") { [weak self] in
+      self?.expire()
+    }
+    lock.lock()
+    taskId = started
+    if started == .invalid {
+      count = max(0, count - 1)
+    }
+    lock.unlock()
+    return started != .invalid
+  }
+
+  func end() {
+    lock.lock()
+    if count == 0 {
+      lock.unlock()
+      return
+    }
+    count -= 1
+    let last = count == 0
+    let id = taskId
+    if last {
+      taskId = .invalid
+    }
+    lock.unlock()
+    if last, id != .invalid {
+      UIApplication.shared.endBackgroundTask(id)
+    }
+  }
+
+  private func expire() {
+    lock.lock()
+    count = 0
+    let id = taskId
+    taskId = .invalid
+    lock.unlock()
+    if id != .invalid {
+      UIApplication.shared.endBackgroundTask(id)
+    }
+  }
+}
+
+/// Background URLSession so an in-flight download or upload can finish after iOS suspends the app.
+final class PkBackgroundTransfers: NSObject, URLSessionDownloadDelegate, URLSessionDataDelegate, URLSessionTaskDelegate {
+  static let shared = PkBackgroundTransfers()
+  static let sessionIdentifier = "com.pktunez.mobile.transfers"
+
+  private let lock = NSLock()
+  private var session: URLSession!
+  private var backgroundHandler: (() -> Void)?
+  private var downloads: [Int: DownloadJob] = [:]
+  private var uploads: [Int: UploadJob] = [:]
+
+  private struct DownloadJob {
+    let dest: String
+    var movedPath: String?
+    var failure: String?
+    let resolve: RCTPromiseResolveBlock?
+    let reject: RCTPromiseRejectBlock?
+  }
+
+  private struct UploadJob {
+    var body = Data()
+    let resolve: RCTPromiseResolveBlock?
+    let reject: RCTPromiseRejectBlock?
+  }
+
+  private override init() {
+    super.init()
+    session = makeSession()
+  }
+
+  func prepare() {
+    _ = session
+  }
+
+  func handleEvents(for identifier: String, completionHandler: @escaping () -> Void) {
+    if identifier != Self.sessionIdentifier {
+      DispatchQueue.main.async { completionHandler() }
+      return
+    }
+    prepare()
+    lock.lock()
+    backgroundHandler = completionHandler
+    lock.unlock()
+  }
+
+  func download(
+    request: URLRequest,
+    dest: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    prepare()
+    let task = session.downloadTask(with: request)
+    task.taskDescription = dest
+    lock.lock()
+    downloads[task.taskIdentifier] = DownloadJob(
+      dest: dest,
+      movedPath: nil,
+      failure: nil,
+      resolve: resolve,
+      reject: reject
+    )
+    lock.unlock()
+    task.resume()
+  }
+
+  func upload(
+    request: URLRequest,
+    filePath: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    prepare()
+    let task = session.uploadTask(with: request, fromFile: URL(fileURLWithPath: filePath))
+    lock.lock()
+    uploads[task.taskIdentifier] = UploadJob(resolve: resolve, reject: reject)
+    lock.unlock()
+    task.resume()
+  }
+
+  private func makeSession() -> URLSession {
+    let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
+    config.sessionSendsLaunchEvents = true
+    config.isDiscretionary = false
+    return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    downloadTask: URLSessionDownloadTask,
+    didFinishDownloadingTo location: URL
+  ) {
+    let dest = downloadTask.taskDescription ?? ""
+    let code = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+    lock.lock()
+    var job = downloads[downloadTask.taskIdentifier] ?? DownloadJob(
+      dest: dest,
+      movedPath: nil,
+      failure: nil,
+      resolve: nil,
+      reject: nil
+    )
+    lock.unlock()
+    if !(200...299).contains(code) {
+      job.failure = "Download failed (\(code))."
+    } else if job.dest.isEmpty {
+      job.failure = "Download failed (0)."
+    } else {
+      do {
+        let destURL = URL(fileURLWithPath: job.dest)
+        try FileManager.default.createDirectory(at: destURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: job.dest) {
+          try FileManager.default.removeItem(at: destURL)
+        }
+        try FileManager.default.moveItem(at: location, to: destURL)
+        job.movedPath = job.dest
+      } catch {
+        job.failure = error.localizedDescription
+      }
+    }
+    lock.lock()
+    downloads[downloadTask.taskIdentifier] = job
+    lock.unlock()
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    lock.lock()
+    if var job = uploads[dataTask.taskIdentifier] {
+      job.body.append(data)
+      uploads[dataTask.taskIdentifier] = job
+    }
+    lock.unlock()
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    if task is URLSessionDownloadTask {
+      finishDownload(task: task, error: error)
+      return
+    }
+    finishUpload(task: task, error: error)
+  }
+
+  func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+    lock.lock()
+    let handler = backgroundHandler
+    backgroundHandler = nil
+    lock.unlock()
+    DispatchQueue.main.async {
+      handler?()
+    }
+  }
+
+  private func finishDownload(task: URLSessionTask, error: Error?) {
+    lock.lock()
+    let job = downloads.removeValue(forKey: task.taskIdentifier)
+    lock.unlock()
+    guard let job else { return }
+    if let error {
+      job.reject?("download_failed", error.localizedDescription, error)
+      return
+    }
+    if let failure = job.failure {
+      job.reject?("download_failed", failure, nil)
+      return
+    }
+    if let path = job.movedPath {
+      job.resolve?(path)
+      return
+    }
+    job.reject?("download_failed", "Download failed (0).", nil)
+  }
+
+  private func finishUpload(task: URLSessionTask, error: Error?) {
+    lock.lock()
+    let job = uploads.removeValue(forKey: task.taskIdentifier)
+    lock.unlock()
+    guard let job else { return }
+    if let error {
+      job.reject?("upload_failed", error.localizedDescription, error)
+      return
+    }
+    let code = (task.response as? HTTPURLResponse)?.statusCode ?? 0
+    let body = String(data: job.body, encoding: .utf8) ?? ""
+    job.resolve?(["status": code, "body": body])
+  }
+}
+
 @objc(PkDownload)
 class PkDownload: NSObject, UIDocumentInteractionControllerDelegate {
   @objc static func requiresMainQueueSetup() -> Bool { false }
@@ -19,6 +267,33 @@ class PkDownload: NSObject, UIDocumentInteractionControllerDelegate {
     let safe = name.filter { $0.isLetter || $0.isNumber || "._-".contains($0) }
     let file = safe.isEmpty ? "library.json" : safe
     return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(file)
+  }
+
+  private func onMain(_ work: @escaping () -> Void) {
+    if Thread.isMainThread {
+      work()
+    } else {
+      DispatchQueue.main.async(execute: work)
+    }
+  }
+
+  @objc func beginBackgroundWork(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    onMain {
+      resolve(PkBackgroundHold.shared.begin())
+    }
+  }
+
+  @objc func endBackgroundWork(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    onMain {
+      PkBackgroundHold.shared.end()
+      resolve(true)
+    }
   }
 
   @objc func deviceName(
@@ -104,29 +379,7 @@ class PkDownload: NSObject, UIDocumentInteractionControllerDelegate {
         request.setValue(header, forHTTPHeaderField: name)
       }
     }
-    let task = URLSession.shared.downloadTask(with: request) { temp, response, error in
-      if let error {
-        reject("download_failed", error.localizedDescription, error)
-        return
-      }
-      guard let temp, let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        reject("download_failed", "Download failed (\(code)).", nil)
-        return
-      }
-      do {
-        let destURL = URL(fileURLWithPath: dest)
-        try FileManager.default.createDirectory(at: destURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: dest) {
-          try FileManager.default.removeItem(at: destURL)
-        }
-        try FileManager.default.moveItem(at: temp, to: destURL)
-        resolve(dest)
-      } catch {
-        reject("download_failed", error.localizedDescription, error)
-      }
-    }
-    task.resume()
+    PkBackgroundTransfers.shared.download(request: request, dest: dest, resolve: resolve, reject: reject)
   }
 
   @objc func uploadFile(
@@ -151,16 +404,7 @@ class PkDownload: NSObject, UIDocumentInteractionControllerDelegate {
         request.setValue(header, forHTTPHeaderField: name)
       }
     }
-    let task = URLSession.shared.uploadTask(with: request, fromFile: URL(fileURLWithPath: filePath)) { data, response, error in
-      if let error {
-        reject("upload_failed", error.localizedDescription, error)
-        return
-      }
-      let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-      let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-      resolve(["status": code, "body": body])
-    }
-    task.resume()
+    PkBackgroundTransfers.shared.upload(request: request, filePath: filePath, resolve: resolve, reject: reject)
   }
 
   @objc func relocateTracks(

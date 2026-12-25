@@ -23,12 +23,13 @@ The unsigned iPhone IPA now includes the shared phone JavaScript that Android al
 
 ## iPhone background hold
 
-iPhone background hold is not implemented.
+iPhone background hold is weaker than the Android `dataSync` service.
 
-- The iPhone app has no `UIBackgroundModes`.
-- The iPhone download module has no background `URLSession`.
-- iOS suspends Sync all when the app is backgrounded.
-- Auto-sync resume on foreground is implemented. Open the app again to continue queued uploads.
+- Sync all and Auto-sync call `beginBackgroundTask` so the JS loop can keep running for a short time after the user leaves the app.
+- iOS can stop the JS loop when that background task time ends.
+- File transfers use a background `URLSession`. That session can finish a transfer that already started.
+- Auto-sync resume on foreground continues queued uploads after the app opens again.
+- The iPhone app does not use the `audio` or `remote-notification` background modes.
 
 ## Shared and Android-only features
 
@@ -43,7 +44,7 @@ Android only:
 
 - On-device yt-dlp
 - MediaStore library watch
-- Background-service hold
+- `dataSync` foreground-service hold
 
 ## Install
 

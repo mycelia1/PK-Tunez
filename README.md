@@ -40,7 +40,7 @@ iPhone limits:
 
 - Downloads go through the paired home server
 - Auto-sync resume on foreground is implemented
-- Background hold is not implemented. The iPhone app has no `UIBackgroundModes` and no background `URLSession`. iOS suspends Sync all when the app is backgrounded. Keep the iPhone app open until Sync all finishes.
+- Background hold is weaker than the Android `dataSync` service. iOS can stop the JS Sync all loop when background task time ends. A background `URLSession` can still finish a transfer that already started. Keep the iPhone app open for a long Sync all.
 
 Desktop theme stays EarthBound / DK64. Phone theme switching does not change the desktop app.
 

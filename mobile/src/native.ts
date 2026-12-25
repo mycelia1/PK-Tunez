@@ -21,7 +21,10 @@ export interface PkNative {
   ): Promise<{ status: number; body: string }>
   saveTextFile(name: string, text: string): Promise<string>
   openFile(filePath: string): Promise<boolean>
-  /** Android only. Holds the dataSync foreground service. Nested calls share one service. */
+  /**
+   * Holds background work. Android uses the dataSync foreground service.
+   * iOS uses beginBackgroundTask. Nested calls share one hold.
+   */
   beginBackgroundWork?(): Promise<boolean>
   endBackgroundWork?(): Promise<boolean>
   /** Local notice. Android and iOS. This is not a remote push. */

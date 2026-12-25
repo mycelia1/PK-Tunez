@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppState, RefreshControl } from 'react-native'
+import { AppState, Platform, RefreshControl } from 'react-native'
 import ReactTestRenderer from 'react-test-renderer'
 import App from '../App'
 import {
@@ -899,6 +899,18 @@ test('saves a Sync all start report when debug reports are on', async () => {
   expect(nativeMocks().beginBackgroundWork).toHaveBeenCalled()
   expect(nativeMocks().endBackgroundWork).toHaveBeenCalled()
   expect(sendPhoneReport).toHaveBeenCalled()
+})
+
+test('iOS Sync all records beginBackgroundWork started when the native hold exists', async () => {
+  expect(Platform.OS).toBe('ios')
+  nativeMocks().readText.mockImplementation(async () => JSON.stringify(pairedDebugLibrary))
+  await renderApp()
+  await openPhoneAndSync()
+  const start = savedReports().find((text) => text.includes('event: start'))
+  expect(start).toContain('platform: ios')
+  expect(start).toContain('beginBackgroundWork: started')
+  expect(start).not.toContain('beginBackgroundWork: unavailable')
+  expect(nativeMocks().beginBackgroundWork).toHaveBeenCalled()
 })
 
 test('does not save a Sync all report when debug reports are off', async () => {
